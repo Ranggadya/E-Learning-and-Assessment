@@ -1,24 +1,25 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { submitAttempt, submitNonQuizAttempt } from "@/lib/assessment/attempt.queries";
+import {
+  deleteUserAttempts,
+  submitAttempt,
+  submitNonQuizAttempt,
+} from "@/lib/assessment/attempt.queries";
 import {
   checkAttemptRateLimit,
   isValidNonQuizPayload,
   isValidQuizPayload,
 } from "@/lib/assessment/scoring";
-
-function extractClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) {
-      return first;
-    }
-  }
-  return request.headers.get("x-real-ip")?.trim() || "local";
-}
+import { extractRequestClientIp } from "@/lib/auth/crypto";
+import { getCurrentLearner } from "@/lib/auth/learner-auth";
 
 export async function POST(request: Request) {
-  const rateLimit = checkAttemptRateLimit(extractClientIp(request));
+  const learner = await getCurrentLearner();
+  if (!learner) {
+    return NextResponse.json({ error: "Sesi login tidak ditemukan." }, { status: 401 });
+  }
+
+  const rateLimit = checkAttemptRateLimit(extractRequestClientIp(request));
   if (!rateLimit.allowed) {
     return NextResponse.json(
       { error: "Terlalu banyak pengiriman jawaban dalam waktu singkat. Coba lagi sebentar." },
@@ -31,26 +32,39 @@ export async function POST(request: Request) {
   });
 
   if (isValidQuizPayload(body)) {
-    const attemptId = await submitAttempt(body);
+    const attemptId = await submitAttempt(body, learner.id);
     if (attemptId === null) {
       return NextResponse.json(
         { error: "Subtes tidak ditemukan atau jenis tidak sesuai" },
         { status: 400 },
       );
     }
+    revalidatePath("/", "layout");
     return NextResponse.json({ attemptId });
   }
 
   if (isValidNonQuizPayload(body)) {
-    const attemptId = await submitNonQuizAttempt(body);
+    const attemptId = await submitNonQuizAttempt(body, learner.id);
     if (attemptId === null) {
       return NextResponse.json(
         { error: "Subtes tidak ditemukan atau jenis tidak sesuai" },
         { status: 400 },
       );
     }
+    revalidatePath("/", "layout");
     return NextResponse.json({ attemptId });
   }
 
   return NextResponse.json({ error: "Payload tidak valid" }, { status: 400 });
+}
+
+export async function DELETE() {
+  const learner = await getCurrentLearner();
+  if (!learner) {
+    return NextResponse.json({ error: "Sesi login tidak ditemukan." }, { status: 401 });
+  }
+
+  const deletedCount = await deleteUserAttempts(learner.id);
+  revalidatePath("/", "layout");
+  return NextResponse.json({ ok: true, deletedCount });
 }

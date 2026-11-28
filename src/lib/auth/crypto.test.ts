@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   checkAuthRateLimit,
+  checkLoginRateLimit,
+  clearLoginFailures,
   evaluateLearnerProxy,
   hashPassword,
   normalizeUsername,
+  recordLoginFailure,
   sanitizeNextPath,
   sanitizeProfileInput,
   signLearnerSessionToken,
@@ -45,12 +48,16 @@ test("signLearnerSessionToken dan verifyLearnerSessionToken menolak manipulasi p
   assert.equal(verifyLearnerSessionToken(token, "wrong-secret", 1_900_000), null);
 });
 
-test("sanitizeNextPath dan sanitizeProfileInput memblokir open redirect dan menjepit panjang profil", () => {
+test("sanitizeNextPath dan sanitizeProfileInput memblokir open redirect termasuk bypass tab/kontrol dan menjepit panjang profil", () => {
   assert.equal(sanitizeNextPath("/c/astra/paket-1?tab=1"), "/c/astra/paket-1?tab=1");
   assert.equal(sanitizeNextPath("//evil.com"), "/");
   assert.equal(sanitizeNextPath("/\\evil.com"), "/");
+  assert.equal(sanitizeNextPath("/\t/evil.com"), "/");
+  assert.equal(sanitizeNextPath("/\u0000/evil.com"), "/");
   assert.equal(sanitizeNextPath("https://evil.com"), "/");
   assert.equal(sanitizeNextPath("/login"), "/");
+  assert.equal(sanitizeNextPath("/login?expired=1"), "/");
+  assert.equal(sanitizeNextPath("/login-bantuan"), "/login-bantuan");
 
   assert.deepEqual(sanitizeProfileInput({ displayName: "  Rangga  ", roleTitle: "" }, "rangga"), {
     displayName: "Rangga",
@@ -58,7 +65,7 @@ test("sanitizeNextPath dan sanitizeProfileInput memblokir open redirect dan menj
   });
 });
 
-test("toLearnerProgressKey dan checkAuthRateLimit menghasilkan key valid serta membatasi percobaan per IP", () => {
+test("toLearnerProgressKey, checkAuthRateLimit, dan checkLoginRateLimit memisahkan kuota registrasi vs login gagal", () => {
   assert.equal(toLearnerProgressKey(7), "learner_u_000007");
   const ip = "198.51.100.9";
   for (let i = 0; i < 10; i += 1) {
@@ -66,9 +73,27 @@ test("toLearnerProgressKey dan checkAuthRateLimit menghasilkan key valid serta m
   }
   assert.equal(checkAuthRateLimit(ip, 1000).allowed, false);
   assert.equal(checkAuthRateLimit(ip, 62_000).allowed, true);
+
+  const loginIp = "198.51.100.44";
+  // Login sukses berulang kali tidak boleh memakan kuota rate limit
+  for (let i = 0; i < 15; i += 1) {
+    assert.equal(checkLoginRateLimit(loginIp, 2000).allowed, true);
+    clearLoginFailures(loginIp);
+  }
+  // 10 kegagalan berturut-turut memblokir login, tetapi registrasi di IP sama tetap diizinkan
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal(checkLoginRateLimit(loginIp, 2000).allowed, true);
+    recordLoginFailure(loginIp, 2000);
+  }
+  assert.equal(checkLoginRateLimit(loginIp, 2000).allowed, false);
+  assert.equal(checkAuthRateLimit(loginIp, 2000).allowed, true);
+
+  // Reset saat login sukses membuka kembali blokir
+  clearLoginFailures(loginIp);
+  assert.equal(checkLoginRateLimit(loginIp, 2000).allowed, true);
 });
 
-test("evaluateLearnerProxy mewajibkan sesi pada rute peserta dan melewatkan /admin, /api, serta aset statis", () => {
+test("evaluateLearnerProxy mencegah redirect loop pada /login, membersihkan cookie saat expired=1, dan menjaga rute peserta", () => {
   const secret = "proxy-secret";
   const validToken = signLearnerSessionToken(
     { userId: 10, sessionVersion: 1, exp: 5_000_000 },
@@ -82,10 +107,17 @@ test("evaluateLearnerProxy mewajibkan sesi pada rute peserta dan melewatkan /adm
   assert.deepEqual(evaluateLearnerProxy("/c/astra", "", validToken, secret, 4_000_000), {
     action: "next",
   });
+  // Jangan redirect dari /login di proxy statis agar tidak loop jika session_version DB berubah / user dihapus
   assert.deepEqual(evaluateLearnerProxy("/login", "?next=%2Friwayat", validToken, secret, 4_000_000), {
-    action: "redirect",
-    destination: "/riwayat",
+    action: "next",
   });
+  assert.deepEqual(
+    evaluateLearnerProxy("/login", "?expired=1&next=%2Ftest%2F5", validToken, secret, 4_000_000),
+    {
+      action: "next",
+      clearCookie: true,
+    },
+  );
   assert.deepEqual(evaluateLearnerProxy("/admin/import", "", undefined, secret, 4_000_000), {
     action: "next",
   });

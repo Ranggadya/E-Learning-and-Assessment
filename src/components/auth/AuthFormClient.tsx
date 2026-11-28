@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { IconArrowRight, IconBookOpen } from "@/components/ui/Icons";
 
@@ -18,7 +17,6 @@ export function AuthFormClient({
   nextPath,
   sessionExpired,
 }: AuthFormClientProps) {
-  const router = useRouter();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -63,8 +61,7 @@ export function AuthFormClient({
         setSubmitting(false);
         return;
       }
-      router.replace(nextPath);
-      router.refresh();
+      window.location.assign(nextPath);
     } catch {
       setErrorMessage("Gangguan jaringan. Periksa koneksi lalu coba lagi.");
       setSubmitting(false);

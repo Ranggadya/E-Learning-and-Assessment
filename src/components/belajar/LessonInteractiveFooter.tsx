@@ -29,6 +29,7 @@ export function LessonInteractiveFooter({
   const router = useRouter();
   const [status, setStatus] = useState<LessonProgressStatus | null>(initialStatus);
   const [savingDone, setSavingDone] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<Record<number, string>>({});
   const [grading, setGrading] = useState(false);
@@ -64,16 +65,22 @@ export function LessonInteractiveFooter({
   async function handleMarkDone() {
     if (savingDone) return;
     setSavingDone(true);
+    setActionError(null);
     try {
       const res = await fetch("/api/belajar/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ lessonId, status: "done" }),
       });
-      if (res.ok) {
-        setStatus("done");
-        router.refresh();
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+        setActionError(errData?.error ?? "Gagal menyimpan progres pelajaran. Coba lagi.");
+        return;
       }
+      setStatus("done");
+      router.refresh();
+    } catch {
+      setActionError("Gangguan jaringan saat menyimpan progres pelajaran.");
     } finally {
       setSavingDone(false);
     }
@@ -82,6 +89,7 @@ export function LessonInteractiveFooter({
   async function handleSubmitQuiz() {
     if (grading || quizQuestions.length === 0) return;
     setGrading(true);
+    setActionError(null);
     try {
       const res = await fetch("/api/belajar/quiz", {
         method: "POST",
@@ -95,11 +103,16 @@ export function LessonInteractiveFooter({
           })),
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as NonNullable<typeof quizResult>;
-        setQuizResult(data);
-        router.refresh();
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+        setActionError(errData?.error ?? "Gagal memeriksa jawaban kuis. Coba lagi.");
+        return;
       }
+      const data = (await res.json()) as NonNullable<typeof quizResult>;
+      setQuizResult(data);
+      router.refresh();
+    } catch {
+      setActionError("Gangguan jaringan saat mengirim jawaban kuis.");
     } finally {
       setGrading(false);
     }
@@ -107,6 +120,15 @@ export function LessonInteractiveFooter({
 
   return (
     <div className="space-y-6">
+      {actionError ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800 dark:border-red-800/70 dark:bg-red-950/50 dark:text-red-200"
+        >
+          {actionError}
+        </p>
+      ) : null}
+
       {/* Kuis Akhir Pelajaran (memakai tabel questions yang sudah ada) */}
       {quizQuestions.length > 0 ? (
         <section

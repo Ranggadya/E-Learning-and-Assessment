@@ -135,6 +135,8 @@ export async function registerLearner(input: {
   }
 }
 
+const DUMMY_PASSWORD_HASH = `scrypt$${"00".repeat(16)}${"00".repeat(64)}`;
+
 export async function authenticateLearner(
   usernameRaw: string,
   password: string,
@@ -148,6 +150,7 @@ export async function authenticateLearner(
   );
   const row = res.rows[0];
   if (!row) {
+    verifyPasswordHash(password, DUMMY_PASSWORD_HASH);
     return null;
   }
   if (!verifyPasswordHash(password, row.password_hash)) {

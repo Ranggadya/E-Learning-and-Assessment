@@ -44,6 +44,7 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
   const progress = useLocalProgress();
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const resetTriggerRef = useRef<HTMLButtonElement>(null);
   const cancelResetRef = useRef<HTMLButtonElement>(null);
   const wasConfirmingResetRef = useRef(false);
@@ -83,13 +84,19 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
   async function handleConfirmReset() {
     if (resetting) return;
     setResetting(true);
+    setResetError(null);
     try {
       const res = await fetch("/api/attempts", { method: "DELETE" });
-      if (res.ok) {
-        clearProgressOptimistic();
-        setConfirmingReset(false);
-        router.refresh();
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+        setResetError(errData?.error ?? "Gagal menghapus riwayat tes. Coba lagi.");
+        return;
       }
+      clearProgressOptimistic();
+      setConfirmingReset(false);
+      router.refresh();
+    } catch {
+      setResetError("Gangguan jaringan saat menghapus riwayat tes.");
     } finally {
       setResetting(false);
     }
@@ -144,6 +151,15 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
           </div>
         ) : null}
       </div>
+
+      {resetError ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800 dark:border-red-800/70 dark:bg-red-950/50 dark:text-red-200"
+        >
+          {resetError}
+        </div>
+      ) : null}
 
       {/* 3 KPI Summary Cards */}
       <section aria-label="Ringkasan progres lokal" className="grid gap-4 sm:grid-cols-3">

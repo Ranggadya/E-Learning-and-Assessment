@@ -165,13 +165,19 @@ export function sanitizeNextPath(raw: unknown): string {
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
     trimmed.startsWith("/\\") ||
-    trimmed.startsWith("/login") ||
-    trimmed.includes("\r") ||
-    trimmed.includes("\n")
+    /[\u0000-\u001f\u007f]/.test(trimmed)
   ) {
     return "/";
   }
-  return trimmed;
+  try {
+    const parsed = new URL(trimmed, "https://app.local");
+    if (parsed.origin !== "https://app.local" || /^\/login(?:$|[/?#])/.test(parsed.pathname)) {
+      return "/";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
 }
 
 export function toLearnerProgressKey(userId: number): string {
@@ -182,16 +188,24 @@ const AUTH_RATE_WINDOW_MS = 60_000;
 const AUTH_MAX_ATTEMPTS = 10;
 // shortcut: in-memory per-instance rate limit for auth endpoints, upgrade to shared Redis/DB bucket if distributed credential stuffing appears
 const authRateByIp = new Map<string, { count: number; resetAt: number }>();
+const loginFailuresByIp = new Map<string, { count: number; resetAt: number }>();
+
+function pruneExpiredBuckets(
+  store: Map<string, { count: number; resetAt: number }>,
+  nowMs: number,
+) {
+  for (const [key, entry] of store) {
+    if (entry.resetAt <= nowMs) {
+      store.delete(key);
+    }
+  }
+}
 
 export function checkAuthRateLimit(
   ip: string,
   nowMs = Date.now(),
 ): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
-  for (const [key, entry] of authRateByIp) {
-    if (entry.resetAt <= nowMs) {
-      authRateByIp.delete(key);
-    }
-  }
+  pruneExpiredBuckets(authRateByIp, nowMs);
   const existing = authRateByIp.get(ip);
   if (!existing) {
     authRateByIp.set(ip, { count: 1, resetAt: nowMs + AUTH_RATE_WINDOW_MS });
@@ -205,6 +219,35 @@ export function checkAuthRateLimit(
   }
   existing.count += 1;
   return { allowed: true };
+}
+
+export function checkLoginRateLimit(
+  ip: string,
+  nowMs = Date.now(),
+): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  pruneExpiredBuckets(loginFailuresByIp, nowMs);
+  const existing = loginFailuresByIp.get(ip);
+  if (existing && existing.count >= AUTH_MAX_ATTEMPTS) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - nowMs) / 1000)),
+    };
+  }
+  return { allowed: true };
+}
+
+export function recordLoginFailure(ip: string, nowMs = Date.now()): void {
+  pruneExpiredBuckets(loginFailuresByIp, nowMs);
+  const existing = loginFailuresByIp.get(ip);
+  if (!existing) {
+    loginFailuresByIp.set(ip, { count: 1, resetAt: nowMs + AUTH_RATE_WINDOW_MS });
+    return;
+  }
+  existing.count += 1;
+}
+
+export function clearLoginFailures(ip: string): void {
+  loginFailuresByIp.delete(ip);
 }
 
 export function extractRequestClientIp(request: Request): string {
@@ -227,7 +270,7 @@ export function evaluateLearnerProxy(
   cookieValue: string | undefined,
   secret: string,
   nowSec = Math.floor(Date.now() / 1000),
-): { action: "next" } | { action: "redirect"; destination: string } {
+): { action: "next"; clearCookie?: true } | { action: "redirect"; destination: string } {
   if (
     BYPASS_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) ||
     STATIC_FILE_EXT.test(pathname)
@@ -235,15 +278,15 @@ export function evaluateLearnerProxy(
     return { action: "next" };
   }
 
-  const session = verifyLearnerSessionToken(cookieValue, secret, nowSec);
-
   if (pathname === "/login" || pathname.startsWith("/login/")) {
-    if (session) {
-      const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-      return { action: "redirect", destination: sanitizeNextPath(params.get("next")) };
+    const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+    if (params.get("expired") === "1" && cookieValue) {
+      return { action: "next", clearCookie: true };
     }
     return { action: "next" };
   }
+
+  const session = verifyLearnerSessionToken(cookieValue, secret, nowSec);
 
   if (!session) {
     const target = `${pathname}${search || ""}`;

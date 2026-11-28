@@ -97,7 +97,6 @@ export function TestRunner({
         }
         const data = (await response.json()) as { attemptId: number };
         router.push(`/result/${data.attemptId}`);
-        router.refresh();
       } catch {
         hasSubmittedRef.current = false;
         setIsSubmitting(false);

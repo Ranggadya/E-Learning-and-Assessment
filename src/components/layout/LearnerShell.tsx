@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./ThemeToggle";
 import { DashboardRightPanel } from "@/components/dashboard/DashboardRightPanel";
 import {
@@ -51,7 +51,6 @@ function navBadgeClassName(isActive: boolean): string {
 
 export function LearnerShell({ catalog, initialNowIso, children }: LearnerShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const { user } = useLearnerSession();
   const companies = useMemo(() => catalogToCompanies(catalog), [catalog]);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -61,11 +60,16 @@ export function LearnerShell({ catalog, initialNowIso, children }: LearnerShellP
     if (loggingOut) return;
     setLoggingOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } finally {
+      const res = await fetch("/api/auth/logout", { method: "POST" });
+      if (!res.ok) {
+        setLoggingOut(false);
+        return;
+      }
       setMobileOpen(false);
-      router.replace("/login");
-      router.refresh();
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- hard reload mengosongkan Next.js Client Router Cache lintas akun
+      window.location.assign("/login");
+    } catch {
+      setLoggingOut(false);
     }
   }
   const menuButtonRef = useRef<HTMLButtonElement>(null);

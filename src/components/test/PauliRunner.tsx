@@ -199,7 +199,6 @@ export function PauliRunner({
         }
         const data = (await response.json()) as { attemptId: number };
         router.push(`/result/${data.attemptId}`);
-        router.refresh();
       } catch {
         submittedRef.current = false;
         setSubmitting(false);

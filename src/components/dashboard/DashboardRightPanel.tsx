@@ -50,6 +50,7 @@ export function DashboardRightPanel({ catalog, initialNowIso }: DashboardRightPa
 
   const [editing, setEditing] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [draftName, setDraftName] = useState(profile.displayName);
   const [draftRole, setDraftRole] = useState(profile.roleTitle);
   const [weekOffset, setWeekOffset] = useState(0);
@@ -87,6 +88,7 @@ export function DashboardRightPanel({ catalog, initialNowIso }: DashboardRightPa
   }, [editing]);
 
   function handleToggleEdit() {
+    setProfileError(null);
     if (!editing) {
       setDraftName(profile.displayName);
       setDraftRole(profile.roleTitle);
@@ -100,6 +102,7 @@ export function DashboardRightPanel({ catalog, initialNowIso }: DashboardRightPa
     event.preventDefault();
     if (savingProfile) return;
     setSavingProfile(true);
+    setProfileError(null);
     try {
       const res = await fetch("/api/profile", {
         method: "PATCH",
@@ -109,19 +112,24 @@ export function DashboardRightPanel({ catalog, initialNowIso }: DashboardRightPa
           roleTitle: draftRole,
         }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          user?: { displayName: string; roleTitle: string };
-        };
-        if (data.user) {
-          setProfileOptimistic({
-            displayName: data.user.displayName,
-            roleTitle: data.user.roleTitle,
-          });
-        }
-        setEditing(false);
-        router.refresh();
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+        setProfileError(errData?.error ?? "Gagal menyimpan profil. Coba lagi.");
+        return;
       }
+      const data = (await res.json()) as {
+        user?: { displayName: string; roleTitle: string };
+      };
+      if (data.user) {
+        setProfileOptimistic({
+          displayName: data.user.displayName,
+          roleTitle: data.user.roleTitle,
+        });
+      }
+      setEditing(false);
+      router.refresh();
+    } catch {
+      setProfileError("Gangguan jaringan saat menyimpan profil.");
     } finally {
       setSavingProfile(false);
     }
@@ -210,17 +218,24 @@ export function DashboardRightPanel({ catalog, initialNowIso }: DashboardRightPa
                   className="mt-1 w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 text-xs font-medium text-ink placeholder:text-ink-muted focus:border-brand focus-visible:outline-2 focus-visible:outline-brand"
                 />
               </div>
+              {profileError ? (
+                <p role="alert" className="text-xs font-medium text-red-700 dark:text-red-300">
+                  {profileError}
+                </p>
+              ) : null}
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="submit"
-                  className="inline-flex min-h-[36px] flex-1 items-center justify-center rounded-xl bg-brand px-3 py-1.5 text-xs font-bold text-white transition hover:bg-brand-hover"
+                  disabled={savingProfile}
+                  className="inline-flex min-h-[36px] flex-1 items-center justify-center rounded-xl bg-brand px-3 py-1.5 text-xs font-bold text-white transition hover:bg-brand-hover disabled:opacity-60"
                 >
-                  Simpan
+                  {savingProfile ? "Menyimpan..." : "Simpan"}
                 </button>
                 <button
                   type="button"
+                  disabled={savingProfile}
                   onClick={() => setEditing(false)}
-                  className="inline-flex min-h-[36px] flex-1 items-center justify-center rounded-xl border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink-secondary transition hover:bg-subtle hover:text-ink"
+                  className="inline-flex min-h-[36px] flex-1 items-center justify-center rounded-xl border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink-secondary transition hover:bg-subtle hover:text-ink disabled:opacity-60"
                 >
                   Batal
                 </button>

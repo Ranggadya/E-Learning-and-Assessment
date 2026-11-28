@@ -159,3 +159,62 @@ test("invariant 5: client modules never import server-only db, query, or admin m
 
   assert.deepEqual(violations, []);
 });
+
+test("invariant 6: every learner API route enforces getCurrentLearner server auth", () => {
+  const apiRouteFiles = collectFiles(join(SRC_DIR, "app", "api")).filter((file) =>
+    file.endsWith("route.ts"),
+  );
+  const violations: string[] = [];
+
+  for (const file of apiRouteFiles) {
+    const rel = toPosixRelative(file);
+    if (rel.startsWith("app/api/admin/") || rel.startsWith("app/api/auth/")) {
+      continue;
+    }
+    const cleaned = stripCommentsAndBom(readFileSync(file, "utf8"));
+    const specs = extractImportSpecifiers(cleaned).map((s) => resolveToSrcRelative(rel, s));
+    if (!specs.includes("lib/auth/learner-auth") || !/\bgetCurrentLearner\s*\(/.test(cleaned)) {
+      violations.push(`${rel}: learner API route missing getCurrentLearner() guard`);
+    }
+  }
+
+  assert.deepEqual(violations, []);
+});
+
+test("invariant 7: auth boundary transitions reset client cache cleanly, runners avoid post-push refresh, and mutations report errors", () => {
+  const violations: string[] = [];
+
+  const authForm = stripCommentsAndBom(
+    readFileSync(join(SRC_DIR, "components", "auth", "AuthFormClient.tsx"), "utf8"),
+  );
+  if (!authForm.includes("window.location.assign(")) {
+    violations.push("AuthFormClient.tsx: must use window.location.assign for clean auth boundary navigation");
+  }
+
+  const shell = stripCommentsAndBom(
+    readFileSync(join(SRC_DIR, "components", "layout", "LearnerShell.tsx"), "utf8"),
+  );
+  if (!shell.includes("window.location.assign(") || !/\bres\.ok\b/.test(shell)) {
+    violations.push("LearnerShell.tsx: logout must verify res.ok and use window.location.assign");
+  }
+
+  for (const runner of ["TestRunner.tsx", "PersonalityRunner.tsx", "PauliRunner.tsx", "DrawingRunner.tsx"]) {
+    const src = stripCommentsAndBom(readFileSync(join(SRC_DIR, "components", "test", runner), "utf8"));
+    if (src.includes("router.refresh()")) {
+      violations.push(`${runner}: must not call router.refresh() on /test/[subtestId] during result push`);
+    }
+  }
+
+  for (const [sub, file] of [
+    ["dashboard", "DashboardRightPanel.tsx"],
+    ["dashboard", "HistoryProgressView.tsx"],
+    ["belajar", "LessonInteractiveFooter.tsx"],
+  ] as const) {
+    const src = readFileSync(join(SRC_DIR, "components", sub, file), "utf8");
+    if (!src.includes('role="alert"')) {
+      violations.push(`${file}: missing role="alert" feedback on mutation failure`);
+    }
+  }
+
+  assert.deepEqual(violations, []);
+});

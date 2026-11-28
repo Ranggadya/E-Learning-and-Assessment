@@ -21,7 +21,7 @@ export default async function TestPage({ params }: TestPageProps) {
 
   const learner = await getCurrentLearner();
   if (!learner) {
-    redirect(`/login?next=${encodeURIComponent(`/test/${subtestId}`)}`);
+    redirect(`/login?expired=1&next=${encodeURIComponent(`/test/${subtestId}`)}`);
   }
 
   const subtest = await getSubtestById(subtestId);

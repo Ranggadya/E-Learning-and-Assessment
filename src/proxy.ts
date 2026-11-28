@@ -23,7 +23,11 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(decision.destination, request.url));
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  if (decision.clearCookie) {
+    response.cookies.delete(LEARNER_COOKIE_NAME);
+  }
+  return response;
 }
 
 export const config = {

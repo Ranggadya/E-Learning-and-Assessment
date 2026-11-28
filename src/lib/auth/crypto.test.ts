@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   checkAuthRateLimit,
+  evaluateLearnerProxy,
   hashPassword,
   normalizeUsername,
   sanitizeNextPath,
@@ -65,4 +66,33 @@ test("toLearnerProgressKey dan checkAuthRateLimit menghasilkan key valid serta m
   }
   assert.equal(checkAuthRateLimit(ip, 1000).allowed, false);
   assert.equal(checkAuthRateLimit(ip, 62_000).allowed, true);
+});
+
+test("evaluateLearnerProxy mewajibkan sesi pada rute peserta dan melewatkan /admin, /api, serta aset statis", () => {
+  const secret = "proxy-secret";
+  const validToken = signLearnerSessionToken(
+    { userId: 10, sessionVersion: 1, exp: 5_000_000 },
+    secret,
+  );
+
+  assert.deepEqual(evaluateLearnerProxy("/c/astra", "?page=2", undefined, secret, 4_000_000), {
+    action: "redirect",
+    destination: "/login?next=%2Fc%2Fastra%3Fpage%3D2",
+  });
+  assert.deepEqual(evaluateLearnerProxy("/c/astra", "", validToken, secret, 4_000_000), {
+    action: "next",
+  });
+  assert.deepEqual(evaluateLearnerProxy("/login", "?next=%2Friwayat", validToken, secret, 4_000_000), {
+    action: "redirect",
+    destination: "/riwayat",
+  });
+  assert.deepEqual(evaluateLearnerProxy("/admin/import", "", undefined, secret, 4_000_000), {
+    action: "next",
+  });
+  assert.deepEqual(evaluateLearnerProxy("/api/attempts", "", undefined, secret, 4_000_000), {
+    action: "next",
+  });
+  assert.deepEqual(evaluateLearnerProxy("/images/belajar/system-design-2/01.png", "", undefined, secret, 4_000_000), {
+    action: "next",
+  });
 });

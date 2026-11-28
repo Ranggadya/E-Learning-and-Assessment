@@ -206,3 +206,51 @@ export function checkAuthRateLimit(
   existing.count += 1;
   return { allowed: true };
 }
+
+export function extractRequestClientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) {
+      return first;
+    }
+  }
+  return request.headers.get("x-real-ip")?.trim() || "local";
+}
+
+const BYPASS_PREFIXES = ["/_next", "/api", "/admin", "/images"] as const;
+const STATIC_FILE_EXT = /\.(?:ico|png|jpg|jpeg|svg|webp|gif|css|js|map|txt|xml|woff2?)$/i;
+
+export function evaluateLearnerProxy(
+  pathname: string,
+  search: string,
+  cookieValue: string | undefined,
+  secret: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): { action: "next" } | { action: "redirect"; destination: string } {
+  if (
+    BYPASS_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) ||
+    STATIC_FILE_EXT.test(pathname)
+  ) {
+    return { action: "next" };
+  }
+
+  const session = verifyLearnerSessionToken(cookieValue, secret, nowSec);
+
+  if (pathname === "/login" || pathname.startsWith("/login/")) {
+    if (session) {
+      const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+      return { action: "redirect", destination: sanitizeNextPath(params.get("next")) };
+    }
+    return { action: "next" };
+  }
+
+  if (!session) {
+    const target = `${pathname}${search || ""}`;
+    const destination =
+      target === "/" ? "/login" : `/login?next=${encodeURIComponent(target)}`;
+    return { action: "redirect", destination };
+  }
+
+  return { action: "next" };
+}

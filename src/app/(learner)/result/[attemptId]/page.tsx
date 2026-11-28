@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ResultReviewClient } from "@/components/result/ResultReviewClient";
 import { getAttemptResult } from "@/lib/assessment/attempt.queries";
+import { getDashboardCatalog } from "@/lib/assessment/catalog.queries";
 import { parsePgInt4Id } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +17,20 @@ export default async function ResultPage({ params }: ResultPageProps) {
     notFound();
   }
 
-  const result = await getAttemptResult(attemptId);
+  const [result, catalog] = await Promise.all([
+    getAttemptResult(attemptId),
+    getDashboardCatalog(),
+  ]);
   if (!result) {
     notFound();
   }
 
-  return <ResultReviewClient result={result} />;
+  const company = catalog.find((c) => c.slug === result.companySlug);
+  const pkg = company?.packages.find((p) => p.slug === result.packageSlug);
+  const packageSubtests =
+    pkg?.subtests
+      .filter((s) => s.questionCount > 0)
+      .map((s) => ({ id: s.id, name: s.name })) ?? [];
+
+  return <ResultReviewClient result={result} packageSubtests={packageSubtests} />;
 }

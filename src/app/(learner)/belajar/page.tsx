@@ -1,31 +1,29 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import Link from "next/link";
-import { BelajarUserSync } from "@/components/belajar/BelajarUserSync";
+import { redirect } from "next/navigation";
 import {
   IconArrowRight,
   IconBookOpen,
   IconLayers,
   IconSearch,
 } from "@/components/ui/Icons";
+import { toLearnerProgressKey } from "@/lib/auth/crypto";
+import { getCurrentLearner } from "@/lib/auth/learner-auth";
 import { getTracksWithProgress } from "@/lib/belajar/belajar.queries";
-import { ANON_USER_COOKIE } from "@/lib/english/constants";
-import { isValidAnonUserId } from "@/lib/english/logic";
 
 export const metadata: Metadata = {
   title: "Belajar Roadmap Software Engineer",
 };
 
 export default async function BelajarRoadmapPage() {
-  const cookieStore = await cookies();
-  const rawUserKey = cookieStore.get(ANON_USER_COOKIE)?.value ?? null;
-  const userKey = isValidAnonUserId(rawUserKey) ? rawUserKey : null;
-  const tracks = await getTracksWithProgress(userKey);
+  const learner = await getCurrentLearner();
+  if (!learner) {
+    redirect("/login?next=/belajar");
+  }
+  const tracks = await getTracksWithProgress(toLearnerProgressKey(learner.id));
 
   return (
     <div className="space-y-6">
-      <BelajarUserSync serverHasUserKey={Boolean(userKey)} />
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-[28px]">

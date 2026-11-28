@@ -6,7 +6,6 @@ import {
   IconCheckCircle,
   IconXCircle,
 } from "@/components/ui/Icons";
-import { useAnonUserId } from "@/lib/client/anon-user";
 import type {
   LessonProgressStatus,
   LessonQuizPublicQuestion,
@@ -28,7 +27,6 @@ export function LessonInteractiveFooter({
   quizQuestions,
 }: LessonInteractiveFooterProps) {
   const router = useRouter();
-  const userKey = useAnonUserId();
   const [status, setStatus] = useState<LessonProgressStatus | null>(initialStatus);
   const [savingDone, setSavingDone] = useState(false);
 
@@ -50,27 +48,27 @@ export function LessonInteractiveFooter({
 
   // Catat status 'started' otomatis saat pelajaran pertama kali dibuka.
   useEffect(() => {
-    if (!userKey || status !== null || startedSentRef.current) return;
+    if (status !== null || startedSentRef.current) return;
     startedSentRef.current = true;
     fetch("/api/belajar/progress", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userKey, lessonId, status: "started" }),
+      body: JSON.stringify({ lessonId, status: "started" }),
     })
       .then((res) => {
         if (res.ok) setStatus((prev) => prev ?? "started");
       })
       .catch(() => undefined);
-  }, [lessonId, status, userKey]);
+  }, [lessonId, status]);
 
   async function handleMarkDone() {
-    if (!userKey || savingDone) return;
+    if (savingDone) return;
     setSavingDone(true);
     try {
       const res = await fetch("/api/belajar/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userKey, lessonId, status: "done" }),
+        body: JSON.stringify({ lessonId, status: "done" }),
       });
       if (res.ok) {
         setStatus("done");
@@ -82,14 +80,13 @@ export function LessonInteractiveFooter({
   }
 
   async function handleSubmitQuiz() {
-    if (!userKey || grading || quizQuestions.length === 0) return;
+    if (grading || quizQuestions.length === 0) return;
     setGrading(true);
     try {
       const res = await fetch("/api/belajar/quiz", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userKey,
           lessonId,
           lessonSlug,
           answers: quizQuestions.map((q) => ({

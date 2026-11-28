@@ -1,7 +1,8 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ResultReviewClient } from "@/components/result/ResultReviewClient";
 import { getAttemptResult } from "@/lib/assessment/attempt.queries";
 import { getDashboardCatalog } from "@/lib/assessment/catalog.queries";
+import { getCurrentLearner } from "@/lib/auth/learner-auth";
 import { parsePgInt4Id } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +18,13 @@ export default async function ResultPage({ params }: ResultPageProps) {
     notFound();
   }
 
+  const learner = await getCurrentLearner();
+  if (!learner) {
+    redirect(`/login?next=${encodeURIComponent(`/result/${attemptId}`)}`);
+  }
+
   const [result, catalog] = await Promise.all([
-    getAttemptResult(attemptId),
+    getAttemptResult(attemptId, learner.id),
     getDashboardCatalog(),
   ]);
   if (!result) {

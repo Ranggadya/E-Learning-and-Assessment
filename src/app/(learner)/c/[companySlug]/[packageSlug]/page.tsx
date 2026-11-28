@@ -2,12 +2,6 @@ import { notFound } from "next/navigation";
 import { PackageSubtestsView } from "@/components/dashboard/PackageSubtestsView";
 import { getPackageDetailBySlugs } from "@/lib/assessment/catalog.queries";
 
-export const revalidate = 300;
-
-export function generateStaticParams() {
-  return [];
-}
-
 interface PackagePageProps {
   params: Promise<{ companySlug: string; packageSlug: string }>;
 }

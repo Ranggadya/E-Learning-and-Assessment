@@ -274,18 +274,14 @@ function shuffleArray<T>(items: readonly T[]): T[] {
   return copy;
 }
 
-export function parseEnglishQuizProgressPayload(raw: unknown): {
-  userId: string;
-  results: Array<{ wordId: number; known: boolean }>;
-} | null {
+export function parseEnglishQuizProgressPayload(
+  raw: unknown,
+): Array<{ wordId: number; known: boolean }> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return null;
   }
-  const body = raw as { userId?: unknown; results?: unknown };
-  if (!isValidAnonUserId(body.userId) || !Array.isArray(body.results)) {
-    return null;
-  }
-  if (body.results.length === 0 || body.results.length > 50) {
+  const body = raw as { results?: unknown };
+  if (!Array.isArray(body.results) || body.results.length === 0 || body.results.length > 50) {
     return null;
   }
 
@@ -302,10 +298,7 @@ export function parseEnglishQuizProgressPayload(raw: unknown): {
     byWordId.set(wordId, rec.known);
   }
 
-  return {
-    userId: body.userId,
-    results: Array.from(byWordId, ([wordId, known]) => ({ wordId, known })),
-  };
+  return Array.from(byWordId, ([wordId, known]) => ({ wordId, known }));
 }
 
 export function buildQuizQuestionsFromPool(

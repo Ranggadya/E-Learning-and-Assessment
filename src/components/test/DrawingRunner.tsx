@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { RunnerHeader, formatClock } from "./RunnerHeader";
 import { IconClock } from "@/components/ui/Icons";
 import { useCountdown } from "@/hooks/useCountdown";
-import { markSubmittedAttempt } from "@/lib/client/local-progress";
 import type { DrawingConfig, DrawingSubmission, DrawingTaskConfig } from "@/types/assessment";
 
 interface DrawingCanvasStageProps {
@@ -235,8 +234,8 @@ export function DrawingRunner({
           throw new Error("Gagal menyimpan gambar");
         }
         const data = (await response.json()) as { attemptId: number };
-        markSubmittedAttempt(data.attemptId);
         router.push(`/result/${data.attemptId}`);
+        router.refresh();
       } catch {
         submittedRef.current = false;
         setSubmitting(false);

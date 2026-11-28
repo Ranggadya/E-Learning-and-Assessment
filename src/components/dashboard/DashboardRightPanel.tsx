@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   IconBookOpen,
   IconCheckCircle,
@@ -17,7 +18,8 @@ import {
   getCompanyMonogram,
   getUpcomingSubtests,
 } from "@/lib/assessment/dashboard";
-import { saveLocalProfile, useLocalProfile } from "@/lib/client/local-profile";
+import { useLearnerSession } from "@/lib/client/learner-session";
+import { useLocalProfile } from "@/lib/client/local-profile";
 import { useLocalProgress } from "@/lib/client/local-progress";
 import type { DashboardCompany, SubtestKind } from "@/types/assessment";
 
@@ -41,10 +43,13 @@ function renderSubtestIcon(kind: SubtestKind) {
 }
 
 export function DashboardRightPanel({ catalog, initialNowIso }: DashboardRightPanelProps) {
+  const router = useRouter();
+  const { setProfileOptimistic } = useLearnerSession();
   const profile = useLocalProfile();
   const progress = useLocalProgress();
 
   const [editing, setEditing] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [draftName, setDraftName] = useState(profile.displayName);
   const [draftRole, setDraftRole] = useState(profile.roleTitle);
   const [weekOffset, setWeekOffset] = useState(0);
@@ -91,13 +96,35 @@ export function DashboardRightPanel({ catalog, initialNowIso }: DashboardRightPa
     }
   }
 
-  function handleSubmitProfile(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmitProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    saveLocalProfile({
-      displayName: draftName,
-      roleTitle: draftRole,
-    });
-    setEditing(false);
+    if (savingProfile) return;
+    setSavingProfile(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName: draftName,
+          roleTitle: draftRole,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          user?: { displayName: string; roleTitle: string };
+        };
+        if (data.user) {
+          setProfileOptimistic({
+            displayName: data.user.displayName,
+            roleTitle: data.user.roleTitle,
+          });
+        }
+        setEditing(false);
+        router.refresh();
+      }
+    } finally {
+      setSavingProfile(false);
+    }
   }
 
   function handleFormKeyDown(event: React.KeyboardEvent<HTMLFormElement>) {

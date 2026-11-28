@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { BelajarUserSync } from "@/components/belajar/BelajarUserSync";
+import { notFound, redirect } from "next/navigation";
 import { LessonInteractiveFooter } from "@/components/belajar/LessonInteractiveFooter";
 import { LessonMarkdown } from "@/components/belajar/LessonMarkdown";
 import {
@@ -12,6 +10,8 @@ import {
   IconClock,
   IconExternalLink,
 } from "@/components/ui/Icons";
+import { toLearnerProgressKey } from "@/lib/auth/crypto";
+import { getCurrentLearner } from "@/lib/auth/learner-auth";
 import {
   getLessonQuizQuestions,
   getPublishedLessonDetail,
@@ -19,8 +19,6 @@ import {
 import { LESSON_LEVEL_LABEL } from "@/lib/belajar/constants";
 import { getGlossaryEntries } from "@/lib/belajar/glossary";
 import { parseMarkdownBlocks } from "@/lib/belajar/markdown";
-import { ANON_USER_COOKIE } from "@/lib/english/constants";
-import { isValidAnonUserId } from "@/lib/english/logic";
 
 interface LessonPageProps {
   params: Promise<{ jalur: string; pelajaran: string }>;
@@ -35,9 +33,11 @@ export async function generateMetadata({ params }: LessonPageProps): Promise<Met
 }
 
 export default async function LessonReaderPage({ params }: LessonPageProps) {
-  const [{ jalur, pelajaran }, cookieStore] = await Promise.all([params, cookies()]);
-  const rawUserKey = cookieStore.get(ANON_USER_COOKIE)?.value ?? null;
-  const userKey = isValidAnonUserId(rawUserKey) ? rawUserKey : null;
+  const [{ jalur, pelajaran }, learner] = await Promise.all([params, getCurrentLearner()]);
+  if (!learner) {
+    redirect(`/login?next=${encodeURIComponent(`/belajar/${jalur}/${pelajaran}`)}`);
+  }
+  const userKey = toLearnerProgressKey(learner.id);
 
   const [lesson, quizQuestions] = await Promise.all([
     getPublishedLessonDetail(jalur, pelajaran, userKey),
@@ -54,8 +54,6 @@ export default async function LessonReaderPage({ params }: LessonPageProps) {
 
   return (
     <div className="w-full space-y-6">
-      <BelajarUserSync serverHasUserKey={Boolean(userKey)} />
-
       {/* Breadcrumb & Header Pelajaran */}
       <div>
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-ink-muted">

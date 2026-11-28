@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { BelajarUserSync } from "@/components/belajar/BelajarUserSync";
+import { notFound, redirect } from "next/navigation";
 import { TrackLessonListClient } from "@/components/belajar/TrackLessonListClient";
 import { IconArrowLeft } from "@/components/ui/Icons";
+import { toLearnerProgressKey } from "@/lib/auth/crypto";
+import { getCurrentLearner } from "@/lib/auth/learner-auth";
 import { getTrackWithLessonsForUser } from "@/lib/belajar/belajar.queries";
-import { ANON_USER_COOKIE } from "@/lib/english/constants";
-import { isValidAnonUserId } from "@/lib/english/logic";
 
 interface TrackPageProps {
   params: Promise<{ jalur: string }>;
@@ -22,11 +20,12 @@ export async function generateMetadata({ params }: TrackPageProps): Promise<Meta
 }
 
 export default async function TrackLessonsPage({ params }: TrackPageProps) {
-  const [{ jalur }, cookieStore] = await Promise.all([params, cookies()]);
-  const rawUserKey = cookieStore.get(ANON_USER_COOKIE)?.value ?? null;
-  const userKey = isValidAnonUserId(rawUserKey) ? rawUserKey : null;
+  const [{ jalur }, learner] = await Promise.all([params, getCurrentLearner()]);
+  if (!learner) {
+    redirect(`/login?next=${encodeURIComponent(`/belajar/${jalur}`)}`);
+  }
 
-  const data = await getTrackWithLessonsForUser(jalur, userKey);
+  const data = await getTrackWithLessonsForUser(jalur, toLearnerProgressKey(learner.id));
   if (!data) {
     notFound();
   }
@@ -35,8 +34,6 @@ export default async function TrackLessonsPage({ params }: TrackPageProps) {
 
   return (
     <div className="space-y-5">
-      <BelajarUserSync serverHasUserKey={Boolean(userKey)} />
-
       <div>
         <Link
           href="/belajar"

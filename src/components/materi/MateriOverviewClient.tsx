@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   IconArrowRight,
@@ -8,12 +7,10 @@ import {
   IconLayers,
 } from "@/components/ui/Icons";
 import { LevelBadge } from "@/components/ui/QuestionTypeBadge";
-import { useAnonUserId } from "@/lib/client/anon-user";
 import type { EnglishProgressOverview } from "@/types/english";
 
 interface MateriOverviewClientProps {
   initialOverview: EnglishProgressOverview;
-  initialUserId?: string | null;
 }
 
 const UPCOMING_TOPICS = [
@@ -36,31 +33,8 @@ const UPCOMING_TOPICS = [
 
 export function MateriOverviewClient({
   initialOverview,
-  initialUserId = null,
 }: MateriOverviewClientProps) {
-  const userId = useAnonUserId();
-  const [overview, setOverview] = useState<EnglishProgressOverview>(initialOverview);
-
-  useEffect(() => {
-    if (!userId || userId === initialUserId) return;
-    const controller = new AbortController();
-    fetch(`/api/materi/progress?userId=${encodeURIComponent(userId)}`, {
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { overview?: EnglishProgressOverview } | null) => {
-        if (!controller.signal.aborted && data?.overview) {
-          setOverview(data.overview);
-        }
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        // Gunakan initialOverview jika jaringan gagal.
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [userId, initialUserId]);
+  const overview = initialOverview;
 
   const learnedPercent =
     overview.totalWords > 0
@@ -105,7 +79,7 @@ export function MateriOverviewClient({
           <div>
             <h2 className="text-base font-bold text-ink">Progres Kosakata Kamu</h2>
             <p className="text-xs text-ink-muted">
-              Disimpan otomatis di perangkat ini · {overview.learnedWords} dari {overview.totalWords} kata sudah dipelajari ({learnedPercent}%)
+              Tersimpan otomatis di akunmu · {overview.learnedWords} dari {overview.totalWords} kata sudah dipelajari ({learnedPercent}%)
             </p>
           </div>
         </div>

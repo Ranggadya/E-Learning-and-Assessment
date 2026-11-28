@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { RunnerHeader } from "./RunnerHeader";
 import { IconClock } from "@/components/ui/Icons";
 import { useCountdown } from "@/hooks/useCountdown";
-import { markSubmittedAttempt } from "@/lib/client/local-progress";
 import type { PauliColumnStat, PauliConfig } from "@/types/assessment";
 
 function generateColumns(columns: number, digitsPerColumn: number): number[][] {
@@ -199,8 +198,8 @@ export function PauliRunner({
           throw new Error("Gagal menyimpan hasil");
         }
         const data = (await response.json()) as { attemptId: number };
-        markSubmittedAttempt(data.attemptId);
         router.push(`/result/${data.attemptId}`);
+        router.refresh();
       } catch {
         submittedRef.current = false;
         setSubmitting(false);

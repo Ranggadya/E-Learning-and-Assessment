@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { RunnerHeader, formatClock } from "./RunnerHeader";
 import { IconClock } from "@/components/ui/Icons";
 import { useCountdown } from "@/hooks/useCountdown";
-import { markSubmittedAttempt } from "@/lib/client/local-progress";
 import type { PersonalityConfig } from "@/types/assessment";
 
 const SCALE_OPTIONS = [
@@ -81,8 +80,8 @@ export function PersonalityRunner({
         throw new Error("Gagal menyimpan jawaban");
       }
       const data = (await response.json()) as { attemptId: number };
-      markSubmittedAttempt(data.attemptId);
       router.push(`/result/${data.attemptId}`);
+      router.refresh();
     } catch {
       submittedRef.current = false;
       setSubmitting(false);

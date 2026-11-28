@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   IconArrowRight,
   IconAward,
@@ -16,7 +17,8 @@ import {
   formatAttemptBadge,
   formatShortDate,
 } from "@/lib/assessment/dashboard";
-import { clearLocalProgress, useLocalProgress } from "@/lib/client/local-progress";
+import { useLearnerSession } from "@/lib/client/learner-session";
+import { useLocalProgress } from "@/lib/client/local-progress";
 import type {
   AttemptBadge,
   DashboardCompany,
@@ -37,8 +39,11 @@ const BADGE_TONE_CLASSES: Record<AttemptBadge["tone"], string> = {
 };
 
 export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
+  const router = useRouter();
+  const { clearProgressOptimistic } = useLearnerSession();
   const progress = useLocalProgress();
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const resetTriggerRef = useRef<HTMLButtonElement>(null);
   const cancelResetRef = useRef<HTMLButtonElement>(null);
   const wasConfirmingResetRef = useRef(false);
@@ -75,9 +80,19 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
     return map;
   }, [catalog]);
 
-  function handleConfirmReset() {
-    clearLocalProgress();
-    setConfirmingReset(false);
+  async function handleConfirmReset() {
+    if (resetting) return;
+    setResetting(true);
+    try {
+      const res = await fetch("/api/attempts", { method: "DELETE" });
+      if (res.ok) {
+        clearProgressOptimistic();
+        setConfirmingReset(false);
+        router.refresh();
+      }
+    } finally {
+      setResetting(false);
+    }
   }
 
   return (
@@ -89,7 +104,7 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
             Riwayat &amp; Progres Latihan
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Tersimpan lokal di browser ini tanpa akun. Klik sesi mana saja untuk membuka hasil dan pembahasan.
+            Tersimpan di database akunmu dan sinkron lintas perangkat. Klik sesi mana saja untuk membuka hasil dan pembahasan.
           </p>
         </div>
 
@@ -99,14 +114,16 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
               <>
                 <button
                   type="button"
+                  disabled={resetting}
                   onClick={handleConfirmReset}
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-red-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-red-800"
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-red-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-red-800 disabled:opacity-60"
                 >
-                  Hapus
+                  {resetting ? "Menghapus..." : "Hapus"}
                 </button>
                 <button
                   ref={cancelResetRef}
                   type="button"
+                  disabled={resetting}
                   onClick={() => setConfirmingReset(false)}
                   className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink-secondary transition hover:bg-subtle hover:text-ink"
                 >
@@ -121,7 +138,7 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-bold text-red-700 transition hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/60"
               >
                 <IconTrash className="h-3.5 w-3.5" />
-                <span>Reset Riwayat Lokal</span>
+                <span>Reset Riwayat Tes</span>
               </button>
             )}
           </div>
@@ -193,7 +210,7 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
               </p>
             </div>
           </div>
-          <p className="mt-3 text-xs text-ink-muted">Hingga 24 sesi terakhir di browser ini</p>
+          <p className="mt-3 text-xs text-ink-muted">100 sesi terbaru pada akunmu</p>
         </div>
       </section>
 
@@ -203,7 +220,7 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
           <IconHistory className="mx-auto h-8 w-8 text-ink-muted" />
           <h2 className="mt-3 text-base font-bold text-ink">Belum ada riwayat pengerjaan</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-ink-secondary">
-            Mulai kerjakan paket latihan apa saja. Skor, waktu selesai, dan pembahasan tiap sesi akan tercatat otomatis di browser ini.
+            Mulai kerjakan paket latihan apa saja. Skor, waktu selesai, dan pembahasan tiap sesi akan tercatat otomatis di akunmu.
           </p>
           <Link
             href="/"

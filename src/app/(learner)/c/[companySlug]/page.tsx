@@ -2,12 +2,6 @@ import { notFound } from "next/navigation";
 import { CompanyPackagesView } from "@/components/dashboard/CompanyPackagesView";
 import { getDashboardCatalog } from "@/lib/assessment/catalog.queries";
 
-export const revalidate = 300;
-
-export function generateStaticParams() {
-  return [];
-}
-
 interface CompanyPageProps {
   params: Promise<{ companySlug: string }>;
 }

@@ -1,17 +1,12 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { DrawingRunner } from "@/components/test/DrawingRunner";
 import { PauliRunner } from "@/components/test/PauliRunner";
 import { PersonalityRunner } from "@/components/test/PersonalityRunner";
 import { TestRunner } from "@/components/test/TestRunner";
 import { getPublicQuestions, getSubtestById } from "@/lib/assessment/catalog.queries";
+import { getCurrentLearner } from "@/lib/auth/learner-auth";
 import { parsePgInt4Id } from "@/lib/format";
 import type { DrawingConfig, PauliConfig, PersonalityConfig } from "@/types/assessment";
-
-export const revalidate = 300;
-
-export function generateStaticParams() {
-  return [];
-}
 
 interface TestPageProps {
   params: Promise<{ subtestId: string }>;
@@ -22,6 +17,11 @@ export default async function TestPage({ params }: TestPageProps) {
   const subtestId = parsePgInt4Id(subtestIdParam);
   if (subtestId === null) {
     notFound();
+  }
+
+  const learner = await getCurrentLearner();
+  if (!learner) {
+    redirect(`/login?next=${encodeURIComponent(`/test/${subtestId}`)}`);
   }
 
   const subtest = await getSubtestById(subtestId);

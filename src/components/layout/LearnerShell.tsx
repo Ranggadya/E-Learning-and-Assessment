@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ThemeToggle } from "./ThemeToggle";
 import { DashboardRightPanel } from "@/components/dashboard/DashboardRightPanel";
 import {
@@ -16,6 +16,7 @@ import {
   IconShield,
 } from "@/components/ui/Icons";
 import { catalogToCompanies, countCompletedActiveSubtests } from "@/lib/assessment/dashboard";
+import { useLearnerSession } from "@/lib/client/learner-session";
 import { useLocalProgress } from "@/lib/client/local-progress";
 import type { DashboardCompany } from "@/types/assessment";
 
@@ -50,8 +51,23 @@ function navBadgeClassName(isActive: boolean): string {
 
 export function LearnerShell({ catalog, initialNowIso, children }: LearnerShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user } = useLearnerSession();
   const companies = useMemo(() => catalogToCompanies(catalog), [catalog]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      setMobileOpen(false);
+      router.replace("/login");
+      router.refresh();
+    }
+  }
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeDrawerButtonRef = useRef<HTMLButtonElement>(null);
   const wasMobileOpenRef = useRef(false);
@@ -248,7 +264,7 @@ export function LearnerShell({ catalog, initialNowIso, children }: LearnerShellP
         <div className="mt-4 space-y-2.5 border-t border-line pt-4">
           <div className="rounded-xl bg-canvas px-3 py-2.5">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-ink-secondary">Progres lokal</span>
+              <span className="font-semibold text-ink-secondary">Progres Akun</span>
               <span className="font-mono font-bold tabular-nums text-brand-text">
                 {totalSubtests > 0
                   ? `${completedSubtestCount}/${totalSubtests}`
@@ -261,7 +277,7 @@ export function LearnerShell({ catalog, initialNowIso, children }: LearnerShellP
               aria-valuenow={progressPercent}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label="Progres subtes lokal"
+              aria-label="Progres subtes akun"
             >
               <div
                 className="h-full rounded-full bg-brand transition-all duration-200"
@@ -272,7 +288,7 @@ export function LearnerShell({ catalog, initialNowIso, children }: LearnerShellP
 
           <ThemeToggle />
 
-          <div className="flex items-center justify-between pt-1 text-xs text-ink-muted">
+          <div className="flex items-center justify-between gap-2 pt-1 text-xs text-ink-muted">
             <Link
               href="/admin"
               onClick={() => setMobileOpen(false)}
@@ -281,7 +297,21 @@ export function LearnerShell({ catalog, initialNowIso, children }: LearnerShellP
               <IconShield className="h-3.5 w-3.5" />
               <span>CMS Admin</span>
             </Link>
-            <span>Latihan mandiri</span>
+            <div className="flex min-w-0 items-center gap-2">
+              {user ? (
+                <span className="max-w-[84px] truncate font-mono text-ink-muted" title={`@${user.username}`}>
+                  @{user.username}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={handleLogout}
+                className="font-semibold text-ink-secondary transition hover:text-red-600 dark:hover:text-red-400 disabled:opacity-50"
+              >
+                {loggingOut ? "..." : "Keluar"}
+              </button>
+            </div>
           </div>
         </div>
       </div>

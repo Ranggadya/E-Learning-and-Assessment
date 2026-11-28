@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { MateriOverviewClient } from "@/components/materi/MateriOverviewClient";
-import { ANON_USER_COOKIE } from "@/lib/english/constants";
-import { isValidAnonUserId } from "@/lib/english/logic";
+import { toLearnerProgressKey } from "@/lib/auth/crypto";
+import { getCurrentLearner } from "@/lib/auth/learner-auth";
 import { getEnglishProgressOverview } from "@/lib/english/queries";
 
 export const metadata: Metadata = {
@@ -10,15 +10,11 @@ export const metadata: Metadata = {
 };
 
 export default async function MateriPage() {
-  const cookieStore = await cookies();
-  const rawUserId = cookieStore.get(ANON_USER_COOKIE)?.value ?? null;
-  const validUserId = isValidAnonUserId(rawUserId) ? rawUserId : null;
-  const initialOverview = await getEnglishProgressOverview(validUserId);
+  const learner = await getCurrentLearner();
+  if (!learner) {
+    redirect("/login?next=/materi");
+  }
+  const initialOverview = await getEnglishProgressOverview(toLearnerProgressKey(learner.id));
 
-  return (
-    <MateriOverviewClient
-      initialOverview={initialOverview}
-      initialUserId={validUserId}
-    />
-  );
+  return <MateriOverviewClient initialOverview={initialOverview} />;
 }

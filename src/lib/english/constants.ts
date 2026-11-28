@@ -18,7 +18,6 @@ export const DEFAULT_ENGLISH_POS_LIST: readonly string[] = [
   "verb",
 ] as const;
 
-export const ANON_USER_COOKIE = "ea_anon_uid";
 export const ENGLISH_CACHE_TAG = "english";
 
 // Jeda hari per kotak Leitner: kotak 1..5 -> 1, 2, 4, 8, 16 hari.

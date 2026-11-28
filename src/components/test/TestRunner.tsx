@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/Icons";
 import { QuestionTypeBadge } from "@/components/ui/QuestionTypeBadge";
 import { useCountdown } from "@/hooks/useCountdown";
-import { markSubmittedAttempt } from "@/lib/client/local-progress";
 import type { PublicQuestion, SubmitAttemptInput } from "@/types/assessment";
 
 interface TestRunnerProps {
@@ -97,8 +96,8 @@ export function TestRunner({
           throw new Error("Gagal menyimpan jawaban");
         }
         const data = (await response.json()) as { attemptId: number };
-        markSubmittedAttempt(data.attemptId);
         router.push(`/result/${data.attemptId}`);
+        router.refresh();
       } catch {
         hasSubmittedRef.current = false;
         setIsSubmitting(false);

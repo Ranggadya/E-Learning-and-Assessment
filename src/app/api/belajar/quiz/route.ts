@@ -1,11 +1,17 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
+import { toLearnerProgressKey } from "@/lib/auth/crypto";
+import { getCurrentLearner } from "@/lib/auth/learner-auth";
 import { gradeLessonQuiz } from "@/lib/belajar/belajar.queries";
-import { isValidAnonUserId } from "@/lib/english/logic";
 import { parsePgInt4Id } from "@/lib/format";
 
 export async function POST(request: Request) {
+  const learner = await getCurrentLearner();
+  if (!learner) {
+    return NextResponse.json({ error: "Sesi login tidak ditemukan." }, { status: 401 });
+  }
+
   const body = (await request.json().catch(() => null)) as {
-    userKey?: unknown;
     lessonId?: unknown;
     lessonSlug?: unknown;
     answers?: unknown;
@@ -14,7 +20,6 @@ export async function POST(request: Request) {
   const lessonId = body ? parsePgInt4Id(body.lessonId) : null;
   if (
     !body ||
-    !isValidAnonUserId(body.userKey) ||
     lessonId === null ||
     typeof body.lessonSlug !== "string" ||
     !Array.isArray(body.answers) ||
@@ -35,7 +40,7 @@ export async function POST(request: Request) {
   );
 
   const graded = await gradeLessonQuiz({
-    userKey: body.userKey,
+    userKey: toLearnerProgressKey(learner.id),
     lessonId,
     lessonSlug: body.lessonSlug.trim(),
     answers: cleanAnswers,
@@ -48,5 +53,6 @@ export async function POST(request: Request) {
     );
   }
 
+  revalidatePath("/belajar", "layout");
   return NextResponse.json(graded);
 }

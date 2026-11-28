@@ -60,17 +60,35 @@ CREATE TABLE IF NOT EXISTS questions (
 
 CREATE INDEX IF NOT EXISTS questions_subtest_order_index ON questions (subtest_id, order_index);
 
+CREATE TABLE IF NOT EXISTS users (
+  id              SERIAL PRIMARY KEY,
+  username        TEXT NOT NULL UNIQUE,
+  password_hash   TEXT NOT NULL,
+  display_name    TEXT NOT NULL DEFAULT 'Peserta Mandiri',
+  role_title      TEXT NOT NULL DEFAULT 'Persiapan Seleksi Kerja',
+  session_version INTEGER NOT NULL DEFAULT 1,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS attempts (
   id              SERIAL PRIMARY KEY,
+  user_id         INTEGER REFERENCES users(id) ON DELETE CASCADE,
   subtest_id      INTEGER NOT NULL REFERENCES subtests(id) ON DELETE CASCADE,
   started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   finished_at     TIMESTAMPTZ,
   score           INTEGER,
   total_questions INTEGER,
-  result          JSONB
+  result          JSONB,
+  review_snapshot JSONB
 );
 
 CREATE INDEX IF NOT EXISTS attempts_subtest_id_idx ON attempts (subtest_id);
+
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS review_snapshot JSONB;
+
+CREATE INDEX IF NOT EXISTS attempts_user_finished_idx ON attempts (user_id, finished_at DESC);
+CREATE INDEX IF NOT EXISTS attempts_user_subtest_idx ON attempts (user_id, subtest_id);
 
 CREATE TABLE IF NOT EXISTS answers (
   id              SERIAL PRIMARY KEY,

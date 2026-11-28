@@ -17,7 +17,7 @@ import {
   IconXCircle,
   IconZap,
 } from "@/components/ui/Icons";
-import { recordLocalAttempt, useLocalProgress } from "@/lib/client/local-progress";
+import { useLocalProgress } from "@/lib/client/local-progress";
 import { formatDateTimeId } from "@/lib/format";
 import type { AttemptResult, ReviewItem } from "@/types/assessment";
 
@@ -45,22 +45,6 @@ export function ResultReviewClient({
   const [viewMode, setViewMode] = useState<ReviewViewMode>("single");
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const progress = useLocalProgress();
-
-  // Simpan hasil ke riwayat lokal browser secara idempoten (berdasarkan attemptId).
-  useEffect(() => {
-    recordLocalAttempt({
-      attemptId: result.attemptId,
-      subtestId: result.subtestId,
-      subtestName: result.subtestName,
-      companySlug: result.companySlug,
-      companyName: result.companyName,
-      packageSlug: result.packageSlug,
-      packageName: result.packageName,
-      score: result.score,
-      totalQuestions: result.totalQuestions,
-      completedAt: result.finishedAt ?? new Date().toISOString(),
-    });
-  }, [result]);
 
   // Cari subtes berikutnya dalam paket yang sama: utamakan subtes setelah subtes ini yang belum selesai.
   const nextSubtest = useMemo<PackageSubtestSummary | null>(() => {

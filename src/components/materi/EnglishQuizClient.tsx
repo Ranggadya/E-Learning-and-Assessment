@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   IconArrowLeft,
   IconCheckCircle,
@@ -9,7 +10,6 @@ import {
   IconXCircle,
 } from "@/components/ui/Icons";
 import { LevelBadge } from "@/components/ui/QuestionTypeBadge";
-import { useAnonUserId } from "@/lib/client/anon-user";
 import { CEFR_LEVELS } from "@/lib/english/constants";
 import type { CefrLevel, EnglishQuizQuestion } from "@/types/english";
 
@@ -22,7 +22,7 @@ export function EnglishQuizClient({
   initialCefr,
   initialQuestions,
 }: EnglishQuizClientProps) {
-  const userId = useAnonUserId();
+  const router = useRouter();
   const [cefr, setCefr] = useState<CefrLevel | "">(initialCefr);
   const [reloadTick, setReloadTick] = useState(0);
   const [questions, setQuestions] = useState<EnglishQuizQuestion[]>(initialQuestions);
@@ -88,7 +88,7 @@ export function EnglishQuizClient({
 
   function handleFinishQuiz() {
     setSubmitted(true);
-    if (!userId || questions.length === 0) return;
+    if (questions.length === 0) return;
     const results = questions.map((q, idx) => ({
       wordId: q.wordId,
       known: answers[idx] === q.correctAnswer,
@@ -96,10 +96,14 @@ export function EnglishQuizClient({
     fetch("/api/materi/study", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, results }),
-    }).catch(() => {
-      // Progres bersifat best-effort agar hasil kuis tetap langsung tampil.
-    });
+      body: JSON.stringify({ results }),
+    })
+      .then((res) => {
+        if (res.ok) router.refresh();
+      })
+      .catch(() => {
+        // Progres bersifat best-effort agar hasil kuis tetap langsung tampil.
+      });
   }
 
   useEffect(() => {

@@ -128,8 +128,8 @@ const getCachedReviewedTracks = unstable_cache(
       throw error;
     }
   },
-  ["belajar:reviewed-tracks"],
-  { tags: [BELAJAR_CACHE_TAG], revalidate: 3600 },
+  ["belajar:reviewed-tracks:v2"],
+  { tags: [BELAJAR_CACHE_TAG], revalidate: 60 },
 );
 
 async function getUserProgressMap(
@@ -250,8 +250,8 @@ const getCachedTrackLessons = unstable_cache(
       throw error;
     }
   },
-  ["belajar:track-lessons"],
-  { tags: [BELAJAR_CACHE_TAG], revalidate: 3600 },
+  ["belajar:track-lessons:v2"],
+  { tags: [BELAJAR_CACHE_TAG], revalidate: 60 },
 );
 
 export async function getTrackWithLessonsForUser(
@@ -392,8 +392,8 @@ const getCachedPublishedLesson = unstable_cache(
       throw error;
     }
   },
-  ["belajar:published-lesson"],
-  { tags: [BELAJAR_CACHE_TAG], revalidate: 3600 },
+  ["belajar:published-lesson:v2"],
+  { tags: [BELAJAR_CACHE_TAG], revalidate: 60 },
 );
 
 export async function getPublishedLessonDetail(

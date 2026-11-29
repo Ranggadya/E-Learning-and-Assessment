@@ -267,7 +267,8 @@ INSERT INTO learning_tracks (slug, title, description, sort_order) VALUES
   ('backend', 'Backend Engineering', 'Server HTTP, REST API, autentikasi, validasi input, dan arsitektur layanan.', 3),
   ('database', 'Database & SQL', 'Pemodelan relasional, query PostgreSQL, indeks, transaksi, dan migrasi skema.', 4),
   ('devops', 'DevOps & Deployment', 'Linux dasar, container, CI/CD, pemantauan produksi, dan keamanan infrastruktur.', 5),
-  ('system-design', 'System Design', 'Arsitektur sistem berskala besar: Load Balancer, Scalability, Caching, Database Replication, dan High Availability.', 6)
+  ('system-design', 'System Design', 'Arsitektur sistem berskala besar: Load Balancer, Scalability, Caching, Database Replication, dan High Availability.', 6),
+  ('system-design-2', 'System Design 2', 'Pendalaman arsitektur sistem terdistribusi: Consistency, Availability, Background Jobs, DNS/CDN, Microservices, Databases, Caching, Asynchronism, & Cloud Patterns.', 7)
 ON CONFLICT (slug) DO NOTHING;
 
 

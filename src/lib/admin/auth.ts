@@ -5,17 +5,23 @@ import { NextResponse } from "next/server";
 const COOKIE_NAME = "admin_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
+function configuredAdminPasswords(): string[] {
+  return [process.env.ADMIN_PASSWORD, process.env.ADMIN_PASSWORD_2].filter(
+    (value): value is string => Boolean(value),
+  );
+}
+
 export function isAdminConfigured(): boolean {
-  return Boolean(process.env.ADMIN_PASSWORD);
+  return configuredAdminPasswords().length > 0;
 }
 
 // Token sesi diturunkan dari password/secret, jadi mengganti ADMIN_PASSWORD otomatis mengeluarkan semua sesi lama.
 function expectedToken(): string | null {
-  const password = process.env.ADMIN_PASSWORD;
-  if (!password) {
+  const passwords = configuredAdminPasswords();
+  if (passwords.length === 0) {
     return null;
   }
-  const secret = process.env.SESSION_SECRET || password;
+  const secret = process.env.SESSION_SECRET || passwords.join(":");
   return createHmac("sha256", secret).update("e-assessment-admin-session-v1").digest("hex");
 }
 
@@ -27,11 +33,17 @@ function safeEqual(first: string, second: string): boolean {
 }
 
 export function verifyPassword(input: string): boolean {
-  const password = process.env.ADMIN_PASSWORD;
-  if (!password) {
+  const passwords = configuredAdminPasswords();
+  if (passwords.length === 0) {
     return false;
   }
-  return safeEqual(input, password);
+  let matched = false;
+  for (const password of passwords) {
+    if (safeEqual(input, password)) {
+      matched = true;
+    }
+  }
+  return matched;
 }
 
 export async function isAdminAuthenticated(): Promise<boolean> {

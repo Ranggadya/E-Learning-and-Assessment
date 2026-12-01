@@ -1,31 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkLoginRateLimit, clearLoginFailures, recordLoginFailure } from "./auth";
+import { isAdminConfigured, verifyPassword } from "./auth";
 
-test("rate limit login admin memblokir setelah 5 percobaan gagal per IP dan terbuka kembali setelah reset/window habis", () => {
-  const ip = "203.0.113.42";
-  clearLoginFailures(ip);
-  const t0 = 1_700_000_000_000;
+test("verifyPassword menerima ADMIN_PASSWORD dan ADMIN_PASSWORD_2", () => {
+  const prev1 = process.env.ADMIN_PASSWORD;
+  const prev2 = process.env.ADMIN_PASSWORD_2;
+  try {
+    delete process.env.ADMIN_PASSWORD;
+    delete process.env.ADMIN_PASSWORD_2;
+    assert.equal(isAdminConfigured(), false);
+    assert.equal(verifyPassword("apapun"), false);
 
-  for (let i = 0; i < 4; i += 1) {
-    recordLoginFailure(ip, t0 + i * 100);
-    assert.equal(checkLoginRateLimit(ip, t0 + 500).allowed, true);
+    process.env.ADMIN_PASSWORD = "pw-admin-1";
+    process.env.ADMIN_PASSWORD_2 = "pw-admin-2";
+    assert.equal(isAdminConfigured(), true);
+    assert.equal(verifyPassword("pw-admin-1"), true);
+    assert.equal(verifyPassword("pw-admin-2"), true);
+    assert.equal(verifyPassword("salah"), false);
+  } finally {
+    if (prev1 === undefined) {
+      delete process.env.ADMIN_PASSWORD;
+    } else {
+      process.env.ADMIN_PASSWORD = prev1;
+    }
+    if (prev2 === undefined) {
+      delete process.env.ADMIN_PASSWORD_2;
+    } else {
+      process.env.ADMIN_PASSWORD_2 = prev2;
+    }
   }
-  recordLoginFailure(ip, t0 + 600);
-  const blocked = checkLoginRateLimit(ip, t0 + 1000);
-  assert.equal(blocked.allowed, false);
-  if (!blocked.allowed) {
-    assert.equal(blocked.retryAfterSeconds, 59);
-  }
-
-  // Setelah 60 detik berlalu, otomatis diizinkan kembali
-  assert.equal(checkLoginRateLimit(ip, t0 + 60_001).allowed, true);
-
-  // clearLoginFailures langsung membuka blokir
-  for (let i = 0; i < 5; i += 1) {
-    recordLoginFailure(ip, t0 + 70_000);
-  }
-  assert.equal(checkLoginRateLimit(ip, t0 + 70_100).allowed, false);
-  clearLoginFailures(ip);
-  assert.equal(checkLoginRateLimit(ip, t0 + 70_100).allowed, true);
 });

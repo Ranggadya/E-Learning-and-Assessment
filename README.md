@@ -39,7 +39,7 @@ npm install
 cp .env.example .env.local   # isi DATABASE_URL dan ADMIN_PASSWORD (opsional: SESSION_SECRET)
 npm run db:migrate           # menerapkan db/schema.sql (idempoten, aman diulang)
 npm run db:import            # opsional: mengimpor paket awal di db/packs/*.json
-npm run db:seed-english      # opsional: upsert 1.000 kata dari db/english/kamus-1000.json
+npm run db:seed-english      # opsional: upsert kata bahasa Inggris dari db/english/*.json
 npm run dev
 ```
 

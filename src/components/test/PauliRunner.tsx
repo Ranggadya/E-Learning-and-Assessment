@@ -116,11 +116,11 @@ function PauliColumnStage({
         </span>
       </div>
 
-      <div className="flex flex-col items-center rounded-xl border border-line bg-surface px-6 py-8 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+      <div className="flex flex-col items-center rounded-xl border border-line bg-surface px-4 py-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-6">
         <p className="text-xs font-medium text-ink-muted">
           Jumlahkan kedua angka, ketik <strong className="text-ink">digit satuannya</strong> saja
         </p>
-        <div className="mt-5 flex flex-col items-center gap-2 font-mono text-5xl font-bold tabular-nums text-ink">
+        <div className="mt-4 flex flex-col items-center gap-1 font-mono text-5xl font-bold tabular-nums text-ink">
           <span className="flex h-16 w-20 items-center justify-center rounded-xl border border-line bg-canvas">
             {topDigit}
           </span>
@@ -130,19 +130,23 @@ function PauliColumnStage({
           </span>
         </div>
 
-        <div className="mt-7 grid w-full max-w-xs grid-cols-5 gap-2">
+        {/* Keypad gaya telepon: 1-9 dalam 3x3, 0 lebar penuh di bawah agar tombol besar dan cepat ditekan. */}
+        <div className="mt-6 grid w-full grid-cols-3 gap-3 select-none">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((num) => (
             <button
               key={num}
               type="button"
+              aria-label={`Jawab ${num}`}
               onClick={() => handleDigit(num)}
-              className="rounded-lg border border-line-strong bg-canvas py-3 font-mono text-lg font-bold text-ink transition hover:border-brand hover:bg-brand-soft/60 active:scale-95"
+              className={`flex h-20 touch-manipulation items-center justify-center rounded-2xl border-2 border-line-strong bg-canvas font-mono text-4xl font-bold text-ink shadow-[0_2px_0_rgba(15,23,42,0.08)] transition-[transform,background-color,border-color] duration-75 hover:border-brand hover:bg-brand-soft/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:translate-y-0.5 active:scale-[0.97] active:bg-brand-soft sm:h-24 ${
+                num === 0 ? "col-span-3" : ""
+              }`}
             >
               {num}
             </button>
           ))}
         </div>
-        <p className="mt-3 text-xs text-ink-muted">Tip: bisa langsung tekan angka 0–9 di keyboard</p>
+        <p className="mt-4 hidden text-xs text-ink-muted sm:block">Tip: bisa langsung tekan angka 0–9 di keyboard</p>
       </div>
     </div>
   );

@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { IconArrowRight, IconChevronRight, IconClock, IconLayers } from "@/components/ui/Icons";
+import {
+  IconArrowRight,
+  IconCheckCircle,
+  IconChevronRight,
+  IconClipboardList,
+  IconClock,
+  IconLayers,
+} from "@/components/ui/Icons";
+import { getCompanyMonogram, getPackageKindChips } from "@/lib/assessment/dashboard";
 import { useLocalProgress } from "@/lib/client/local-progress";
 import type { DashboardCompany } from "@/types/assessment";
 
@@ -22,6 +30,7 @@ export function CompanyPackagesView({ company }: CompanyPackagesViewProps) {
       acc + pkg.subtests.reduce((subAcc, s) => subAcc + (s.kind === "QUIZ" ? s.questionCount : 0), 0),
     0,
   );
+  const overallPercent = totalSubtests > 0 ? Math.round((completedSubtests / totalSubtests) * 100) : 0;
   // Single Primary Action Rule: sorot hanya satu paket belum tuntas berikutnya sebagai CTA primer.
   const primaryPackageId =
     company.packages.find(
@@ -42,40 +51,78 @@ export function CompanyPackagesView({ company }: CompanyPackagesViewProps) {
         <span className="font-medium text-ink">{company.name}</span>
       </nav>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-[28px]">
-            {company.name}
-          </h1>
-          {company.description ? (
-            <p className="mt-1.5 max-w-[65ch] text-sm text-ink-secondary">{company.description}</p>
-          ) : null}
+      <section className="relative overflow-hidden rounded-3xl border border-line bg-surface p-6 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] sm:p-8 dark:shadow-none">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-brand/10 blur-3xl"
+        />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-4">
+            <span
+              aria-hidden="true"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-brand to-brand-hover text-lg font-extrabold text-white shadow-md shadow-brand/25"
+            >
+              {getCompanyMonogram(company.name)}
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-[28px]">{company.name}</h1>
+              {company.description ? (
+                <p className="mt-1.5 max-w-[60ch] text-sm text-ink-secondary">{company.description}</p>
+              ) : null}
+            </div>
+          </div>
+
+          <dl className="grid grid-cols-3 gap-3 lg:w-[22rem] lg:shrink-0">
+            <div className="rounded-2xl border border-line bg-canvas px-3 py-3">
+              <dt className="text-[11px] font-medium text-ink-muted">Paket</dt>
+              <dd className="mt-0.5 font-mono text-xl font-bold tabular-nums text-ink">{company.packages.length}</dd>
+            </div>
+            <div className="rounded-2xl border border-line bg-canvas px-3 py-3">
+              <dt className="text-[11px] font-medium text-ink-muted">Soal</dt>
+              <dd className="mt-0.5 font-mono text-xl font-bold tabular-nums text-ink">{totalQuestions}</dd>
+            </div>
+            <div className="rounded-2xl border border-brand/30 bg-brand-soft/50 px-3 py-3">
+              <dt className="text-[11px] font-medium text-brand-text">Progres</dt>
+              <dd className="mt-0.5 font-mono text-xl font-bold tabular-nums text-brand-text">{overallPercent}%</dd>
+            </div>
+          </dl>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-ink-secondary">
-          <span className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium tabular-nums">
-            {company.packages.length} paket
-          </span>
-          <span className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium tabular-nums">
-            {totalQuestions} soal
-          </span>
-          <span className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-brand-text">
-            <span className="font-mono tabular-nums">
+
+        <div className="relative mt-6">
+          <div className="flex items-center justify-between text-xs tabular-nums">
+            <span className="text-ink-muted">Subtes selesai</span>
+            <span className="font-mono font-semibold text-ink">
               {completedSubtests}/{totalSubtests}
-            </span>{" "}
-            subtes selesai
-          </span>
+            </span>
+          </div>
+          <div
+            className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-subtle"
+            role="progressbar"
+            aria-valuenow={overallPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`Progres ${company.name}`}
+          >
+            <div
+              className="h-full rounded-full bg-brand transition-all duration-300"
+              style={{ width: `${overallPercent}%` }}
+            />
+          </div>
         </div>
-      </div>
+      </section>
 
       {company.packages.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface p-8 text-center shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)] dark:shadow-none">
-          <IconLayers className="mx-auto h-7 w-7 text-ink-muted" />
+        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
+          <IconLayers className="mx-auto h-8 w-8 text-ink-muted" />
           <p className="mt-2 text-sm text-ink-secondary">Belum ada paket latihan untuk perusahaan ini.</p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)] dark:shadow-none">
-          <ul className="divide-y divide-line">
-            {company.packages.map((pkg) => {
+        <section aria-labelledby="package-list-heading">
+          <h2 id="package-list-heading" className="mb-3 text-sm font-semibold text-ink-secondary">
+            Pilih paket latihan
+          </h2>
+          <ul className="grid gap-4 md:grid-cols-2">
+            {company.packages.map((pkg, index) => {
               const subtestCount = pkg.subtests.length;
               const questionCount = pkg.subtests.reduce(
                 (acc, s) => acc + (s.kind === "QUIZ" ? s.questionCount : 0),
@@ -87,78 +134,124 @@ export function CompanyPackagesView({ company }: CompanyPackagesViewProps) {
               );
               const doneCount = pkg.subtests.filter((s) => Boolean(progress.bySubtestId[String(s.id)])).length;
               const percent = subtestCount > 0 ? Math.round((doneCount / subtestCount) * 100) : 0;
-              const isPrimaryPackage = pkg.id === primaryPackageId;
+              const isDone = subtestCount > 0 && doneCount === subtestCount;
+              const isInProgress = doneCount > 0 && !isDone;
+              const isPrimaryPackage = pkg.id === primaryPackageId && !isDone;
+              const ctaLabel = isDone ? "Tinjau" : isInProgress ? "Lanjutkan" : "Mulai";
+              const kindChips = getPackageKindChips(pkg.subtests);
 
               return (
-                <li key={pkg.id} className="p-5 transition hover:bg-subtle/50">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/c/${company.slug}/${pkg.slug}`}
-                          className="text-lg font-semibold text-ink transition hover:text-brand-text"
-                        >
-                          {pkg.name}
-                        </Link>
-                        {doneCount === subtestCount && subtestCount > 0 ? (
-                          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                            Semua subtes selesai
-                          </span>
-                        ) : null}
-                      </div>
-                      {pkg.description ? (
-                        <p className="mt-1 max-w-[65ch] text-sm text-ink-secondary">{pkg.description}</p>
-                      ) : null}
-                      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
-                        <span className="tabular-nums">{subtestCount} subtes</span>
-                        <span className="tabular-nums">{questionCount} soal</span>
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                          <IconClock className="h-3.5 w-3.5" />
-                          Total estimasi ~{totalMinutes} menit
+                <li key={pkg.id}>
+                  <Link
+                    href={`/c/${company.slug}/${pkg.slug}`}
+                    className={`group flex h-full flex-col rounded-2xl border bg-surface p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-12px_rgba(15,23,42,0.18)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand dark:hover:shadow-none ${
+                      isPrimaryPackage
+                        ? "border-brand/50 ring-1 ring-brand/20"
+                        : "border-line hover:border-line-strong"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-mono text-sm font-bold tabular-nums ${
+                          isDone
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            : isPrimaryPackage
+                              ? "bg-brand text-white"
+                              : "bg-subtle text-ink-secondary"
+                        }`}
+                      >
+                        {isDone ? <IconCheckCircle className="h-5 w-5" /> : String(index + 1).padStart(2, "0")}
+                      </span>
+                      {isDone ? (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          Selesai
                         </span>
-                      </div>
+                      ) : isInProgress ? (
+                        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                          Sedang dikerjakan
+                        </span>
+                      ) : isPrimaryPackage ? (
+                        <span className="rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand-text">
+                          Rekomendasi
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-subtle px-2.5 py-1 text-[11px] font-medium text-ink-muted">
+                          Belum dimulai
+                        </span>
+                      )}
                     </div>
 
-                    <div className="flex flex-col gap-3 sm:w-56 sm:items-end">
-                      <div className="w-full">
-                        <div className="flex items-center justify-between text-xs tabular-nums">
-                          <span className="text-ink-muted">Progres lokal</span>
-                          <span className="font-mono font-medium text-ink">
-                            {doneCount}/{subtestCount} ({percent}%)
+                    <h3 className="mt-4 text-lg font-bold text-ink transition group-hover:text-brand-text">
+                      {pkg.name}
+                    </h3>
+                    {pkg.description ? (
+                      <p className="mt-1 line-clamp-2 text-sm text-ink-secondary">{pkg.description}</p>
+                    ) : null}
+
+                    {kindChips.length > 0 ? (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {kindChips.map((chip) => (
+                          <span
+                            key={chip}
+                            className="rounded-md border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-secondary"
+                          >
+                            {chip}
                           </span>
-                        </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <IconLayers className="h-3.5 w-3.5" />
+                        {subtestCount} subtes
+                      </span>
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <IconClipboardList className="h-3.5 w-3.5" />
+                        {questionCount} soal
+                      </span>
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <IconClock className="h-3.5 w-3.5" />~{totalMinutes} menit
+                      </span>
+                    </div>
+
+                    <div className="mt-auto pt-5">
+                      <div className="flex items-center gap-3">
                         <div
-                          className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-subtle"
+                          className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle"
                           role="progressbar"
                           aria-valuenow={percent}
                           aria-valuemin={0}
                           aria-valuemax={100}
-                          aria-label={`Progres lokal ${pkg.name}`}
+                          aria-label={`Progres ${pkg.name}`}
                         >
                           <div
-                            className="h-full rounded-full bg-brand transition-all duration-200"
+                            className={`h-full rounded-full transition-all duration-300 ${isDone ? "bg-emerald-500" : "bg-brand"}`}
                             style={{ width: `${percent}%` }}
                           />
                         </div>
+                        <span className="font-mono text-xs font-semibold tabular-nums text-ink">
+                          {doneCount}/{subtestCount}
+                        </span>
                       </div>
-                      <Link
-                        href={`/c/${company.slug}/${pkg.slug}`}
-                        className={
+                      <span
+                        className={`mt-4 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition ${
                           isPrimaryPackage
-                            ? "inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-hover sm:w-auto"
-                            : "inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition hover:bg-subtle sm:w-auto"
-                        }
+                            ? "bg-brand text-white group-hover:bg-brand-hover"
+                            : "border border-line-strong bg-surface text-ink group-hover:bg-subtle"
+                        }`}
                       >
-                        <span>Lihat Subtes</span>
-                        <IconArrowRight className="h-4 w-4" />
-                      </Link>
+                        {ctaLabel}
+                        <IconArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                      </span>
                     </div>
-                  </div>
+                  </Link>
                 </li>
               );
             })}
           </ul>
-        </div>
+        </section>
       )}
     </div>
   );

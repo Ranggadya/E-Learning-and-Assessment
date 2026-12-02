@@ -3,15 +3,18 @@ import test from "node:test";
 import type { EnglishWord } from "@/types/english";
 import {
   buildKamusUrl,
+  buildEnglishSearchIndex,
   buildQuizQuestionsFromPool,
   computeNextLeitnerState,
   escapeSqlLike,
+  extractAtomicPosList,
   isCefrLevel,
   isUndefinedTableError,
   isValidAnonUserId,
   normalizeKamusParams,
   parseEnglishQuizProgressPayload,
   queryEnglishDictionaryRows,
+  searchEnglishWords,
   validateEnglishWordsJson,
   type EnglishQueryExecutor,
 } from "./logic";
@@ -277,4 +280,77 @@ test("parseEnglishQuizProgressPayload memvalidasi batas INT4 wordId dan mendedup
     }),
     null,
   );
+});
+
+test("extractAtomicPosList memecah POS gabungan seperti 'noun, verb' menjadi daftar jenis kata dasar unik terurut", () => {
+  const sample: EnglishWord[] = [
+    { id: 1, no: 1, word: "about", pos: "preposition, adverb, adjective", meaning_id: "tentang", example_en: "E", example_id: "I", cefr: "A1" },
+    { id: 2, no: 2, word: "answer", pos: "noun, verb", meaning_id: "jawaban; menjawab", example_en: "E", example_id: "I", cefr: "A1" },
+    { id: 3, no: 3, word: "a", pos: "indefinite article", meaning_id: "sebuah", example_en: "E", example_id: "I", cefr: "A1" },
+  ];
+
+  assert.deepEqual(extractAtomicPosList(sample), [
+    "adjective",
+    "adverb",
+    "indefinite article",
+    "noun",
+    "preposition",
+    "verb",
+  ]);
+});
+
+test("searchEnglishWords mengurutkan relevansi exact word -> prefix word -> kata utuh arti -> substring word -> arti -> contoh", () => {
+  const words: EnglishWord[] = [
+    { id: 1, no: 10, word: "attract", pos: "verb", meaning_id: "menarik perhatian", example_en: "Magnets attract iron.", example_id: "Magnet menarik besi.", cefr: "B1" },
+    { id: 2, no: 11, word: "action", pos: "noun", meaning_id: "tindakan", example_en: "Take action now.", example_id: "Ambil tindakan sekarang.", cefr: "A1" },
+    { id: 3, no: 12, word: "act", pos: "verb, noun", meaning_id: "bertindak; peran", example_en: "Think before you speak.", example_id: "Pikir sebelum bicara.", cefr: "A2" },
+    { id: 4, no: 13, word: "stage", pos: "noun", meaning_id: "panggung", example_en: "They act on a wooden stage.", example_id: "Mereka tampil di panggung kayu.", cefr: "A2" },
+    { id: 5, no: 14, word: "drama", pos: "noun", meaning_id: "pertunjukan act teater", example_en: "She loves drama.", example_id: "Dia suka drama.", cefr: "A2" },
+    { id: 6, no: 15, word: "ability", pos: "noun", meaning_id: "kemampuan", example_en: "High ability.", example_id: "Kemampuan tinggi.", cefr: "A2" },
+    { id: 7, no: 16, word: "able", pos: "adjective", meaning_id: "mampu; sanggup", example_en: "She is able to swim.", example_id: "Dia mampu berenang.", cefr: "A2" },
+  ];
+
+  const index = buildEnglishSearchIndex(words);
+  const actResult = searchEnglishWords(index, { q: "act", page: 1, pageSize: 50 });
+  assert.deepEqual(
+    actResult.items.map((w) => w.word),
+    ["act", "action", "drama", "attract", "stage"],
+  );
+
+  // Pencarian arti bahasa Indonesia: kata utuh "mampu" ("able") mengungguli substring "kemampuan" ("ability")
+  const mampuResult = searchEnglishWords(index, { q: "mampu", page: 1, pageSize: 50 });
+  assert.deepEqual(
+    mampuResult.items.map((w) => w.word),
+    ["able", "ability"],
+  );
+});
+
+test("searchEnglishWords menyaring multi-POS ('noun, verb'), CEFR, multi-token query, dan menjepit halaman berlebih", () => {
+  const words: EnglishWord[] = [
+    { id: 1, no: 1, word: "answer", pos: "noun, verb", meaning_id: "jawaban; menjawab", example_en: "Please answer the phone.", example_id: "Tolong angkat teleponnya.", cefr: "A1" },
+    { id: 2, no: 2, word: "abandon", pos: "verb", meaning_id: "meninggalkan; menelantarkan", example_en: "Abandon the ship.", example_id: "Tinggalkan kapal itu.", cefr: "B2" },
+    { id: 3, no: 3, word: "responsibility", pos: "noun", meaning_id: "tanggung jawab besar", example_en: "It is my responsibility.", example_id: "Itu tanggung jawab saya.", cefr: "B1" },
+  ];
+
+  const index = buildEnglishSearchIndex(words);
+
+  // Filter pos='verb' menangkap kata dwifungsi 'noun, verb' maupun 'verb' murni dalam urutan abjad saat q kosong
+  const verbs = searchEnglishWords(index, { pos: "verb", page: 1, pageSize: 50 });
+  assert.deepEqual(
+    verbs.items.map((w) => w.word),
+    ["abandon", "answer"],
+  );
+
+  // Kombinasi CEFR + POS
+  const a1Verbs = searchEnglishWords(index, { cefr: "A1", pos: "verb", page: 1, pageSize: 50 });
+  assert.deepEqual(
+    a1Verbs.items.map((w) => w.word),
+    ["answer"],
+  );
+
+  // Multi-token query dan penjepitan halaman (?page=99 -> halaman terakhir valid)
+  const multiToken = searchEnglishWords(index, { q: "jawab tanggung", page: 99, pageSize: 50 });
+  assert.equal(multiToken.page, 1);
+  assert.equal(multiToken.total, 1);
+  assert.equal(multiToken.items[0]?.word, "responsibility");
 });

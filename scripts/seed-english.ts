@@ -1,24 +1,34 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { databasePool } from "../src/lib/db/pool";
 import { validateEnglishWordsJson } from "../src/lib/english/logic";
 import { upsertEnglishWords } from "../src/lib/english/queries";
 import type { EnglishWordInput } from "../src/types/english";
 
-// Mengimpor semua file kamus JSON di db/english (atau satu file bila path diberikan sebagai argumen).
+// Mengimpor semua file kamus JSON di db/english (atau satu file/direktori bila path diberikan sebagai argumen).
 // Idempoten: upsert berdasarkan kolom 'no' tanpa menghapus progres user.
 async function main(): Promise<void> {
   const argPath = process.argv[2];
   const englishDirectory = resolve(process.cwd(), "db/english");
 
-  const filePaths = argPath
-    ? [resolve(process.cwd(), argPath)]
-    : existsSync(englishDirectory)
-      ? readdirSync(englishDirectory)
-          .filter((fileName) => fileName.endsWith(".json"))
+  let filePaths: string[] = [];
+  if (argPath) {
+    const target = resolve(process.cwd(), argPath);
+    if (!existsSync(target)) {
+      throw new Error(`File atau direktori kamus tidak ditemukan: ${target}`);
+    }
+    filePaths = statSync(target).isDirectory()
+      ? readdirSync(target)
+          .filter((fileName) => fileName.toLowerCase().endsWith(".json"))
           .sort()
-          .map((fileName) => join(englishDirectory, fileName))
-      : [];
+          .map((fileName) => join(target, fileName))
+      : [target];
+  } else if (existsSync(englishDirectory) && statSync(englishDirectory).isDirectory()) {
+    filePaths = readdirSync(englishDirectory)
+      .filter((fileName) => fileName.toLowerCase().endsWith(".json"))
+      .sort()
+      .map((fileName) => join(englishDirectory, fileName));
+  }
 
   if (filePaths.length === 0) {
     throw new Error("Tidak ada file kamus .json ditemukan di db/english.");
@@ -44,7 +54,9 @@ async function main(): Promise<void> {
 
     for (const item of validation.words) {
       if (seenNo.has(item.no)) {
-        console.error(`Validasi kamus gagal: nomor urut 'no' (${item.no}) duplikat lintas file di ${filePath}.`);
+        console.error(
+          `Validasi kamus gagal: nomor urut 'no' (${item.no}) duplikat lintas file di ${filePath}.`,
+        );
         process.exitCode = 1;
         return;
       }
@@ -60,7 +72,9 @@ async function main(): Promise<void> {
     totalUpserted += upsertedCount;
     console.log(`Seed kamus: ${upsertedCount} kata di-upsert dari ${batch.filePath}`);
   }
-  console.log(`Seed kamus selesai: total ${totalUpserted} kata di-upsert dari ${validatedBatches.length} file.`);
+  console.log(
+    `Seed kamus selesai: total ${totalUpserted} kata di-upsert dari ${validatedBatches.length} file.`,
+  );
 }
 
 main()

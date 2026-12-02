@@ -10,12 +10,13 @@ import type {
 } from "@/types/english";
 import { CEFR_LEVELS, DEFAULT_ENGLISH_POS_LIST, ENGLISH_CACHE_TAG } from "./constants";
 import {
+  buildEnglishSearchIndex,
   buildQuizQuestionsFromPool,
+  extractAtomicPosList,
   isCefrLevel,
   isUndefinedTableError,
   isValidAnonUserId,
-  normalizeKamusParams,
-  queryEnglishDictionaryRows,
+  searchEnglishWords,
 } from "./logic";
 
 export async function ensureEnglishSchema(): Promise<void> {
@@ -88,48 +89,6 @@ export async function upsertEnglishWords(
   return { upsertedCount: result.rowCount ?? words.length };
 }
 
-const getCachedDistinctPosList = unstable_cache(
-  async function queryDistinctPosList(): Promise<string[]> {
-    try {
-      const posRes = await databasePool.query<{ pos: string }>(
-        `SELECT DISTINCT pos FROM english_words ORDER BY pos ASC`,
-      );
-      return posRes.rows.map((r) => r.pos);
-    } catch (error) {
-      if (isUndefinedTableError(error)) {
-        return [];
-      }
-      throw error;
-    }
-  },
-  ["english:distinct-pos"],
-  { tags: [ENGLISH_CACHE_TAG], revalidate: 86400 },
-);
-
-const getCachedEnglishWordTotalsByLevel = unstable_cache(
-  async function queryWordTotalsByLevel(): Promise<Record<CefrLevel, number>> {
-    const totals: Record<CefrLevel, number> = { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0 };
-    try {
-      const res = await databasePool.query<{ cefr: CefrLevel; total: string }>(
-        `SELECT cefr, COUNT(*)::text AS total FROM english_words GROUP BY cefr`,
-      );
-      for (const row of res.rows) {
-        if (isCefrLevel(row.cefr)) {
-          totals[row.cefr] = Number(row.total);
-        }
-      }
-      return totals;
-    } catch (error) {
-      if (isUndefinedTableError(error)) {
-        return totals;
-      }
-      throw error;
-    }
-  },
-  ["english:word-totals-by-level"],
-  { tags: [ENGLISH_CACHE_TAG], revalidate: 3600 },
-);
-
 const getCachedWordsPool = unstable_cache(
   async function queryWordsPool(filterCefr: CefrLevel | null): Promise<EnglishWord[]> {
     try {
@@ -138,7 +97,7 @@ const getCachedWordsPool = unstable_cache(
         SELECT id, no, word, pos, meaning_id, example_en, example_id, cefr
         FROM english_words
         WHERE ($1::text IS NULL OR cefr = $1)
-        ORDER BY no ASC
+        ORDER BY LOWER(word) ASC, no ASC
         `,
         [filterCefr],
       );
@@ -150,27 +109,13 @@ const getCachedWordsPool = unstable_cache(
       throw error;
     }
   },
-  ["english:words-pool"],
-  { tags: [ENGLISH_CACHE_TAG], revalidate: 3600 },
+  ["english:words-pool:v3"],
+  { tags: [ENGLISH_CACHE_TAG], revalidate: 300 },
 );
 
-const getCachedEnglishDictionary = unstable_cache(
-  async function runCachedDictionaryQuery(
-    cefr: string,
-    pos: string,
-    q: string,
-    requestedPage: number,
-    pageSize: number,
-  ) {
-    return queryEnglishDictionaryRows(
-      { cefr, pos, q, requestedPage, pageSize },
-      <T>(text: string, values?: unknown[]) =>
-        databasePool.query<T & Record<string, unknown>>(text, values),
-    );
-  },
-  ["english:dictionary-page:alpha:v2"],
-  { tags: [ENGLISH_CACHE_TAG], revalidate: 3600 },
-);
+export async function getAllCachedEnglishWords(): Promise<EnglishWord[]> {
+  return getCachedWordsPool(null);
+}
 
 export async function queryEnglishDictionary(params: {
   cefr?: string;
@@ -185,19 +130,20 @@ export async function queryEnglishDictionary(params: {
   pageSize: number;
   posList: string[];
 }> {
-  const normalized = normalizeKamusParams(params);
-  const result = await getCachedEnglishDictionary(
-    normalized.cefr,
-    normalized.pos,
-    normalized.q,
-    normalized.page,
-    normalized.pageSize,
-  );
-  // shortcut: memakai daftar POS standar saat total > 0 agar cold cache hanya 1 query DB; panggil getCachedDistinctPosList() selalu jika admin mengimpor POS kustom baru
-  const posList =
-    result.total > 0
-      ? [...DEFAULT_ENGLISH_POS_LIST]
-      : await getCachedDistinctPosList();
+  const words = await getAllCachedEnglishWords();
+  if (words.length === 0) {
+    return {
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: params.pageSize ?? 50,
+      posList: [],
+    };
+  }
+  const index = buildEnglishSearchIndex(words);
+  const result = searchEnglishWords(index, params);
+  const atomicPos = extractAtomicPosList(words);
+  const posList = atomicPos.length > 0 ? atomicPos : [...DEFAULT_ENGLISH_POS_LIST];
   return { ...result, posList };
 }
 
@@ -213,7 +159,13 @@ export async function getEnglishProgressOverview(
 
   try {
     const validUser = isValidAnonUserId(userId) ? userId : null;
-    const totalsByLevel = await getCachedEnglishWordTotalsByLevel();
+    const allWords = await getAllCachedEnglishWords();
+    const totalsByLevel: Record<CefrLevel, number> = { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0 };
+    for (const word of allWords) {
+      if (isCefrLevel(word.cefr)) {
+        totalsByLevel[word.cefr] += 1;
+      }
+    }
 
     if (!validUser) {
       const byLevel = CEFR_LEVELS.map((cefr) => ({

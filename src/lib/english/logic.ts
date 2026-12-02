@@ -67,6 +67,157 @@ export function buildKamusUrl(params: {
   return `/materi/kamus${qs ? `?${qs}` : ""}`;
 }
 
+export interface IndexedEnglishWord {
+  item: EnglishWord;
+  wordLower: string;
+  posLower: string;
+  posTokens: readonly string[];
+  meaningLower: string;
+  meaningWordTokens: readonly string[];
+  exampleLower: string;
+}
+
+function splitPosTokens(rawPos: string): string[] {
+  return rawPos
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function extractAtomicPosList(words: readonly { pos: string }[]): string[] {
+  const set = new Set<string>();
+  for (const w of words) {
+    for (const token of splitPosTokens(w.pos)) {
+      set.add(token);
+    }
+  }
+  return Array.from(set).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+export function buildEnglishSearchIndex(words: readonly EnglishWord[]): IndexedEnglishWord[] {
+  const indexed: IndexedEnglishWord[] = words.map((item) => {
+    const wordLower = item.word.toLowerCase();
+    const posLower = item.pos.trim().toLowerCase();
+    const meaningLower = item.meaning_id.toLowerCase();
+    const exampleLower = `${item.example_en} ${item.example_id}`.toLowerCase();
+    return {
+      item,
+      wordLower,
+      posLower,
+      posTokens: splitPosTokens(item.pos),
+      meaningLower,
+      meaningWordTokens: meaningLower.split(/[^a-z0-9]+/).filter(Boolean),
+      exampleLower,
+    };
+  });
+
+  indexed.sort((a, b) => {
+    if (a.wordLower !== b.wordLower) {
+      return a.wordLower < b.wordLower ? -1 : 1;
+    }
+    return a.item.no - b.item.no;
+  });
+
+  return indexed;
+}
+
+function computeRelevanceTier(
+  entry: IndexedEnglishWord,
+  qLower: string,
+  tokens: readonly string[],
+): number | null {
+  for (const token of tokens) {
+    if (
+      !entry.wordLower.includes(token) &&
+      !entry.meaningLower.includes(token) &&
+      !entry.exampleLower.includes(token)
+    ) {
+      return null;
+    }
+  }
+
+  if (entry.wordLower === qLower) return 0;
+  if (entry.wordLower.startsWith(qLower)) return 1;
+  if (tokens.every((t) => entry.meaningWordTokens.includes(t))) return 2;
+  if (entry.wordLower.includes(qLower) || tokens.every((t) => entry.wordLower.includes(t))) {
+    return 3;
+  }
+  if (entry.meaningLower.includes(qLower) || tokens.every((t) => entry.meaningLower.includes(t))) {
+    return 4;
+  }
+  return 5;
+}
+
+export function searchEnglishWords(
+  index: readonly IndexedEnglishWord[],
+  rawParams: {
+    cefr?: string;
+    pos?: string;
+    q?: string;
+    page?: string | number;
+    pageSize?: number;
+  },
+): {
+  items: EnglishWord[];
+  total: number;
+  page: number;
+  pageSize: number;
+} {
+  const { cefr, pos, q, page: requestedPage, pageSize } = normalizeKamusParams(rawParams);
+  const posLower = pos.toLowerCase();
+  const qLower = q.toLowerCase();
+  const qTokens = qLower ? qLower.split(/\s+/).filter(Boolean) : [];
+
+  let matchedItems: EnglishWord[];
+
+  if (qTokens.length === 0) {
+    matchedItems = [];
+    for (const entry of index) {
+      if (cefr && entry.item.cefr !== cefr) continue;
+      if (posLower && entry.posLower !== posLower && !entry.posTokens.includes(posLower)) {
+        continue;
+      }
+      matchedItems.push(entry.item);
+    }
+  } else {
+    const scored: Array<{ entry: IndexedEnglishWord; tier: number }> = [];
+    for (const entry of index) {
+      if (cefr && entry.item.cefr !== cefr) continue;
+      if (posLower && entry.posLower !== posLower && !entry.posTokens.includes(posLower)) {
+        continue;
+      }
+      const tier = computeRelevanceTier(entry, qLower, qTokens);
+      if (tier !== null) {
+        scored.push({ entry, tier });
+      }
+    }
+    scored.sort((a, b) => {
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      if (a.entry.wordLower !== b.entry.wordLower) {
+        return a.entry.wordLower < b.entry.wordLower ? -1 : 1;
+      }
+      return a.entry.item.no - b.entry.item.no;
+    });
+    matchedItems = scored.map((s) => s.entry.item);
+  }
+
+  const total = matchedItems.length;
+  if (total === 0) {
+    return { items: [], total: 0, page: 1, pageSize };
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  return {
+    items: matchedItems.slice(offset, offset + pageSize),
+    total,
+    page,
+    pageSize,
+  };
+}
+
 export type EnglishQueryExecutor = <T>(
   text: string,
   values?: unknown[],

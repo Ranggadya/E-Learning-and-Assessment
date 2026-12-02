@@ -393,7 +393,7 @@ export function DashboardRightPanel({ catalog, initialNowIso }: DashboardRightPa
           <div className="min-w-0">
             <p className="text-xs font-bold text-ink">Kamus &amp; Kuis Bahasa Inggris</p>
             <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
-              1.000 kosakata inti (CEFR A1–C1) untuk persiapan seleksi kerja.
+              3.000+ kosakata inti Oxford (CEFR A1–B2) untuk persiapan seleksi kerja.
             </p>
           </div>
         </div>

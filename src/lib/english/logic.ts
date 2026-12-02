@@ -23,10 +23,6 @@ export function isUndefinedTableError(error: unknown): boolean {
   );
 }
 
-export function escapeSqlLike(input: string): string {
-  return input.replace(/[\\%_]/g, "\\$&");
-}
-
 export function normalizeKamusParams(raw: {
   cefr?: string;
   pos?: string;
@@ -95,30 +91,80 @@ export function extractAtomicPosList(words: readonly { pos: string }[]): string[
 }
 
 export function buildEnglishSearchIndex(words: readonly EnglishWord[]): IndexedEnglishWord[] {
-  const indexed: IndexedEnglishWord[] = words.map((item) => {
+  let alreadySorted = true;
+  const indexed: IndexedEnglishWord[] = words.map((item, idx) => {
     const wordLower = item.word.toLowerCase();
     const posLower = item.pos.trim().toLowerCase();
     const meaningLower = item.meaning_id.toLowerCase();
     const exampleLower = `${item.example_en} ${item.example_id}`.toLowerCase();
+    if (alreadySorted && idx > 0) {
+      const prev = words[idx - 1];
+      const prevLower = prev.word.toLowerCase();
+      if (prevLower > wordLower || (prevLower === wordLower && prev.no > item.no)) {
+        alreadySorted = false;
+      }
+    }
     return {
       item,
       wordLower,
       posLower,
       posTokens: splitPosTokens(item.pos),
       meaningLower,
-      meaningWordTokens: meaningLower.split(/[^a-z0-9]+/).filter(Boolean),
+      meaningWordTokens: meaningLower
+        .split(/[^a-z0-9-]+/)
+        .map((t) => t.replace(/^-+|-+$/g, ""))
+        .filter(Boolean),
       exampleLower,
     };
   });
 
-  indexed.sort((a, b) => {
-    if (a.wordLower !== b.wordLower) {
-      return a.wordLower < b.wordLower ? -1 : 1;
-    }
-    return a.item.no - b.item.no;
-  });
+  if (!alreadySorted) {
+    indexed.sort((a, b) => {
+      if (a.wordLower !== b.wordLower) {
+        return a.wordLower < b.wordLower ? -1 : 1;
+      }
+      return a.item.no - b.item.no;
+    });
+  }
 
   return indexed;
+}
+
+export function splitHighlightSegments(
+  text: string,
+  rawQuery: string,
+): Array<{ text: string; matched: boolean }> {
+  const q = rawQuery.trim();
+  if (!q || !text) {
+    return [{ text, matched: false }];
+  }
+  const uniqueTokens = Array.from(
+    new Set(
+      q
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean),
+    ),
+  ).sort((a, b) => b.length - a.length);
+
+  if (uniqueTokens.length === 0) {
+    return [{ text, matched: false }];
+  }
+
+  const escaped = uniqueTokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const regex = new RegExp(`(${escaped.join("|")})`, "gi");
+  const lowerSet = new Set(uniqueTokens);
+  const parts = text.split(regex);
+  if (parts.length <= 1) {
+    return [{ text, matched: false }];
+  }
+
+  const segments: Array<{ text: string; matched: boolean }> = [];
+  for (const part of parts) {
+    if (!part) continue;
+    segments.push({ text: part, matched: lowerSet.has(part.toLowerCase()) });
+  }
+  return segments;
 }
 
 function computeRelevanceTier(
@@ -216,115 +262,6 @@ export function searchEnglishWords(
     page,
     pageSize,
   };
-}
-
-export type EnglishQueryExecutor = <T>(
-  text: string,
-  values?: unknown[],
-) => Promise<{ rows: T[] }>;
-
-export async function queryEnglishDictionaryRows(
-  params: {
-    cefr: string;
-    pos: string;
-    q: string;
-    requestedPage: number;
-    pageSize: number;
-  },
-  queryFn: EnglishQueryExecutor,
-): Promise<{
-  items: EnglishWord[];
-  total: number;
-  page: number;
-  pageSize: number;
-}> {
-  const { cefr, pos, q, requestedPage, pageSize } = params;
-  const conditions: string[] = [];
-  const values: unknown[] = [];
-
-  if (cefr && isCefrLevel(cefr)) {
-    values.push(cefr);
-    conditions.push(`cefr = $${values.length}`);
-  }
-  if (pos) {
-    values.push(pos);
-    conditions.push(`pos = $${values.length}`);
-  }
-  if (q) {
-    values.push(`%${escapeSqlLike(q)}%`);
-    conditions.push(
-      `(word ILIKE $${values.length} ESCAPE '\\' OR meaning_id ILIKE $${values.length} ESCAPE '\\')`,
-    );
-  }
-
-  const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const offset = (requestedPage - 1) * pageSize;
-  const listValues = [...values, pageSize, offset];
-
-  type WordWithTotal = EnglishWord & { total_count: string };
-
-  try {
-    const itemsRes = await queryFn<WordWithTotal>(
-      `
-      SELECT id, no, word, pos, meaning_id, example_en, example_id, cefr,
-             COUNT(*) OVER()::text AS total_count
-      FROM english_words
-      ${whereSql}
-      ORDER BY LOWER(word) ASC, no ASC
-      LIMIT $${listValues.length - 1} OFFSET $${listValues.length}
-      `,
-      listValues,
-    );
-
-    if (itemsRes.rows.length > 0) {
-      const total = Number(itemsRes.rows[0].total_count);
-      const items: EnglishWord[] = itemsRes.rows.map((row) => ({
-        id: row.id,
-        no: row.no,
-        word: row.word,
-        pos: row.pos,
-        meaning_id: row.meaning_id,
-        example_en: row.example_en,
-        example_id: row.example_id,
-        cefr: row.cefr,
-      }));
-      return { items, total, page: requestedPage, pageSize };
-    }
-
-    if (requestedPage === 1) {
-      return { items: [], total: 0, page: 1, pageSize };
-    }
-
-    // Clamp ke halaman terakhir yang valid bila ?page melampaui total halaman hasil filter.
-    const countRes = await queryFn<{ total: string }>(
-      `SELECT COUNT(*)::text AS total FROM english_words ${whereSql}`,
-      values,
-    );
-    const total = Number(countRes.rows[0]?.total ?? 0);
-    if (total === 0) {
-      return { items: [], total: 0, page: 1, pageSize };
-    }
-
-    const clampedPage = Math.max(1, Math.ceil(total / pageSize));
-    const clampedOffset = (clampedPage - 1) * pageSize;
-    const clampedValues = [...values, pageSize, clampedOffset];
-    const clampedRes = await queryFn<EnglishWord>(
-      `
-      SELECT id, no, word, pos, meaning_id, example_en, example_id, cefr
-      FROM english_words
-      ${whereSql}
-      ORDER BY LOWER(word) ASC, no ASC
-      LIMIT $${clampedValues.length - 1} OFFSET $${clampedValues.length}
-      `,
-      clampedValues,
-    );
-    return { items: clampedRes.rows, total, page: clampedPage, pageSize };
-  } catch (error) {
-    if (isUndefinedTableError(error)) {
-      return { items: [], total: 0, page: 1, pageSize };
-    }
-    throw error;
-  }
 }
 
 export function computeNextLeitnerState(

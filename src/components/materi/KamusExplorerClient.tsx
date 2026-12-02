@@ -2,6 +2,7 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { LevelBadge } from "@/components/ui/QuestionTypeBadge";
 import {
   IconArrowLeft,
@@ -15,6 +16,7 @@ import {
   buildKamusUrl,
   extractAtomicPosList,
   searchEnglishWords,
+  splitHighlightSegments,
   type IndexedEnglishWord,
 } from "@/lib/english/logic";
 import type { CefrLevel, EnglishWord } from "@/types/english";
@@ -75,32 +77,20 @@ function loadClientDictionaryIndex(): Promise<{
 }
 
 function highlightMatch(text: string, rawQuery: string): React.ReactNode {
-  const q = rawQuery.trim();
-  if (!q) return text;
-  const tokens = Array.from(
-    new Set(
-      q
-        .toLowerCase()
-        .split(/\s+/)
-        .filter((t) => t.length > 0)
-        .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-    ),
-  );
-  if (tokens.length === 0) return text;
-  const regex = new RegExp(`(${tokens.join("|")})`, "gi");
-  const parts = text.split(regex);
-  if (parts.length <= 1) return text;
-  const lowerSet = new Set(q.toLowerCase().split(/\s+/).filter(Boolean));
-  return parts.map((part, idx) =>
-    lowerSet.has(part.toLowerCase()) ? (
+  const segments = splitHighlightSegments(text, rawQuery);
+  if (segments.length <= 1 && !segments[0]?.matched) {
+    return text;
+  }
+  return segments.map((seg, idx) =>
+    seg.matched ? (
       <mark
         key={idx}
         className="rounded bg-brand-soft px-0.5 font-bold text-brand-text"
       >
-        {part}
+        {seg.text}
       </mark>
     ) : (
-      part
+      seg.text
     ),
   );
 }
@@ -115,6 +105,7 @@ export function KamusExplorerClient({
   initialTotal,
   posList: initialPosList,
 }: KamusExplorerClientProps) {
+  const router = useRouter();
   const [cefr, setCefr] = useState<CefrLevel | "">(initialCefr);
   const [pos, setPos] = useState<string>(initialPos);
   const [query, setQuery] = useState<string>(initialQ);
@@ -167,7 +158,7 @@ export function KamusExplorerClient({
       return {
         items: initialItems,
         total: initialTotal,
-        page,
+        page: initialPage,
         pageSize,
         posList: initialPosList,
       };
@@ -187,6 +178,7 @@ export function KamusExplorerClient({
     cefr,
     deferredQuery,
     initialItems,
+    initialPage,
     initialPosList,
     initialTotal,
     loadedIndex,
@@ -195,22 +187,35 @@ export function KamusExplorerClient({
     pos,
   ]);
 
-  // Sinkronkan URL di address bar secara pasif tanpa memicu request RSC ke server.
+  // Sinkronkan URL di address bar: pasif (replaceState) bila indeks sudah ada, atau fallback ke server bila unduhan indeks gagal.
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      const targetPage = loadedIndex ? activeResult.page : page;
       const nextUrl = buildKamusUrl({
         cefr,
         pos,
         q: deferredQuery.trim(),
-        page: activeResult.page,
+        page: targetPage,
       });
       const currentUrl = `${window.location.pathname}${window.location.search}`;
-      if (nextUrl !== currentUrl) {
-        window.history.replaceState(null, "", nextUrl);
+      if (nextUrl === currentUrl) {
+        return;
       }
+      if (loadedIndex) {
+        window.history.replaceState(null, "", nextUrl);
+        return;
+      }
+      loadClientDictionaryIndex().then((built) => {
+        if (built) {
+          setLoadedIndex(built);
+          window.history.replaceState(null, "", nextUrl);
+        } else {
+          router.replace(nextUrl);
+        }
+      });
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [activeResult.page, cefr, deferredQuery, pos]);
+  }, [activeResult.page, cefr, deferredQuery, loadedIndex, page, pos, router]);
 
   const totalPages = Math.max(1, Math.ceil(activeResult.total / activeResult.pageSize));
   const hasActiveFilters = Boolean(cefr || pos || query.trim());

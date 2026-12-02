@@ -8,7 +8,7 @@ import type {
   EnglishWord,
   EnglishWordInput,
 } from "@/types/english";
-import { CEFR_LEVELS, DEFAULT_ENGLISH_POS_LIST, ENGLISH_CACHE_TAG } from "./constants";
+import { CEFR_LEVELS, ENGLISH_CACHE_TAG } from "./constants";
 import {
   buildEnglishSearchIndex,
   buildQuizQuestionsFromPool,
@@ -17,6 +17,7 @@ import {
   isUndefinedTableError,
   isValidAnonUserId,
   searchEnglishWords,
+  type IndexedEnglishWord,
 } from "./logic";
 
 export async function ensureEnglishSchema(): Promise<void> {
@@ -117,6 +118,12 @@ export async function getAllCachedEnglishWords(): Promise<EnglishWord[]> {
   return getCachedWordsPool(null);
 }
 
+let cachedServerSearchIndex: {
+  wordsRef: EnglishWord[];
+  index: IndexedEnglishWord[];
+  posList: string[];
+} | null = null;
+
 export async function queryEnglishDictionary(params: {
   cefr?: string;
   pos?: string;
@@ -140,11 +147,15 @@ export async function queryEnglishDictionary(params: {
       posList: [],
     };
   }
-  const index = buildEnglishSearchIndex(words);
-  const result = searchEnglishWords(index, params);
-  const atomicPos = extractAtomicPosList(words);
-  const posList = atomicPos.length > 0 ? atomicPos : [...DEFAULT_ENGLISH_POS_LIST];
-  return { ...result, posList };
+  if (cachedServerSearchIndex?.wordsRef !== words) {
+    cachedServerSearchIndex = {
+      wordsRef: words,
+      index: buildEnglishSearchIndex(words),
+      posList: extractAtomicPosList(words),
+    };
+  }
+  const result = searchEnglishWords(cachedServerSearchIndex.index, params);
+  return { ...result, posList: cachedServerSearchIndex.posList };
 }
 
 export async function getEnglishProgressOverview(

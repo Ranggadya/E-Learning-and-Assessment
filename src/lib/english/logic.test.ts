@@ -6,17 +6,15 @@ import {
   buildEnglishSearchIndex,
   buildQuizQuestionsFromPool,
   computeNextLeitnerState,
-  escapeSqlLike,
   extractAtomicPosList,
   isCefrLevel,
   isUndefinedTableError,
   isValidAnonUserId,
   normalizeKamusParams,
   parseEnglishQuizProgressPayload,
-  queryEnglishDictionaryRows,
   searchEnglishWords,
+  splitHighlightSegments,
   validateEnglishWordsJson,
-  type EnglishQueryExecutor,
 } from "./logic";
 
 test("computeNextLeitnerState menaikkan kotak 1..5 dengan jeda 1, 2, 4, 8, 16 hari dan reset ke 1 jika salah", () => {
@@ -166,91 +164,8 @@ test("normalizeKamusParams dan buildKamusUrl menormalisasi filter, menjepit hala
     buildKamusUrl({ cefr: "A2", pos: "verb", q: "run", page: 2 }),
     "/materi/kamus?cefr=A2&pos=verb&q=run&page=2",
   );
-});
-
-test("escapeSqlLike meng-escape karakter wildcard %, _, dan backslash", () => {
-  assert.equal(escapeSqlLike("100%"), "100\\%");
-  assert.equal(escapeSqlLike("part_time\\test"), "part\\_time\\\\test");
-});
-
-test("queryEnglishDictionaryRows menyusun ORDER BY LOWER(word) ASC, meng-escape wildcard, menjepit halaman berlebih, dan aman saat 42P01", async () => {
-  const calls: Array<{ text: string; values?: unknown[] }> = [];
-  const sampleRow = {
-    id: 7,
-    no: 901,
-    word: "economy",
-    pos: "noun",
-    meaning_id: "ekonomi",
-    example_en: "The economy is growing.",
-    example_id: "Ekonominya bertumbuh.",
-    cefr: "B2" as const,
-    total_count: "1",
-  };
-
-  const hitExecutor: EnglishQueryExecutor = async <T>(text: string, values?: unknown[]) => {
-    calls.push({ text, values });
-    return { rows: [sampleRow as unknown as T] };
-  };
-
-  const firstPage = await queryEnglishDictionaryRows(
-    { cefr: "B2", pos: "noun", q: "50%_growth", requestedPage: 1, pageSize: 50 },
-    hitExecutor,
-  );
-
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].text, /ORDER BY LOWER\(word\) ASC, no ASC/);
-  assert.deepEqual(calls[0].values, ["B2", "noun", "%50\\%\\_growth%", 50, 0]);
-  assert.equal(firstPage.total, 1);
-  assert.equal(firstPage.page, 1);
-  assert.equal(firstPage.items[0]?.word, "economy");
-
-  // Simulasi ?page=999 melampaui total 65 kata -> dijepit ke halaman 2 (offset 50)
-  const clampCalls: Array<{ text: string; values?: unknown[] }> = [];
-  const clampExecutor: EnglishQueryExecutor = async <T>(text: string, values?: unknown[]) => {
-    clampCalls.push({ text, values });
-    if (clampCalls.length === 1) {
-      return { rows: [] };
-    }
-    if (clampCalls.length === 2) {
-      return { rows: [{ total: "65" } as unknown as T] };
-    }
-    return {
-      rows: [
-        {
-          id: 8,
-          no: 950,
-          word: "zeal",
-          pos: "noun",
-          meaning_id: "semangat",
-          example_en: "Great zeal.",
-          example_id: "Semangat besar.",
-          cefr: "C1",
-        } as unknown as T,
-      ],
-    };
-  };
-
-  const clamped = await queryEnglishDictionaryRows(
-    { cefr: "", pos: "", q: "", requestedPage: 999, pageSize: 50 },
-    clampExecutor,
-  );
-  assert.equal(clampCalls.length, 3);
-  assert.equal(clamped.page, 2);
-  assert.equal(clamped.total, 65);
-  assert.deepEqual(clampCalls[2].values, [50, 50]);
-
-  // Fail-safe saat tabel belum dimigrasi (PostgreSQL 42P01)
-  const missingTableExecutor: EnglishQueryExecutor = async () => {
-    const err = new Error("relation does not exist") as Error & { code: string };
-    err.code = "42P01";
-    throw err;
-  };
   assert.equal(isUndefinedTableError({ code: "42P01" }), true);
-  const emptyFallback = await queryEnglishDictionaryRows(
-    { cefr: "A1", pos: "", q: "", requestedPage: 2, pageSize: 50 },
-    missingTableExecutor,
-  );
-  assert.deepEqual(emptyFallback, { items: [], total: 0, page: 1, pageSize: 50 });
+  assert.equal(isUndefinedTableError({ code: "23505" }), false);
 });
 
 test("parseEnglishQuizProgressPayload memvalidasi batas INT4 wordId dan mendeduplikasi wordId tanpa bergantung userId client", () => {
@@ -353,4 +268,27 @@ test("searchEnglishWords menyaring multi-POS ('noun, verb'), CEFR, multi-token q
   assert.equal(multiToken.page, 1);
   assert.equal(multiToken.total, 1);
   assert.equal(multiToken.items[0]?.word, "responsibility");
+});
+
+test("searchEnglishWords mempertahankan kata ulang berstrip ('kira-kira') di Tier 2 dan splitHighlightSegments mengutamakan token terpanjang", () => {
+  const words: EnglishWord[] = [
+    { id: 1, no: 1, word: "estimate", pos: "noun", meaning_id: "perkiraan kasar; taksiran kira-kiraan", example_en: "Rough estimate.", example_id: "Perkiraan kasar.", cefr: "B1" },
+    { id: 2, no: 2, word: "roughly", pos: "adverb", meaning_id: "secara kasar; kira-kira", example_en: "Roughly ten.", example_id: "Kira-kira sepuluh.", cefr: "B1" },
+  ];
+
+  const index = buildEnglishSearchIndex(words);
+  const res = searchEnglishWords(index, { q: "kira-kira", page: 1, pageSize: 50 });
+  assert.deepEqual(
+    res.items.map((w) => w.word),
+    ["roughly", "estimate"],
+  );
+
+  // Token pendek "act" sebelum "action" tidak boleh memotong highlight "action"
+  assert.deepEqual(splitHighlightSegments("Take action to act now", "act action"), [
+    { text: "Take ", matched: false },
+    { text: "action", matched: true },
+    { text: " to ", matched: false },
+    { text: "act", matched: true },
+    { text: " now", matched: false },
+  ]);
 });

@@ -268,6 +268,6 @@ export const getPublicQuestions = unstable_cache(
       };
     });
   },
-  ["assessment:public-questions"],
-  { tags: [CATALOG_CACHE_TAG], revalidate: 3600 },
+  ["assessment:public-questions:v2"],
+  { tags: [CATALOG_CACHE_TAG], revalidate: 300 },
 );

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   IconArrowRight,
+  IconBookOpen,
   IconCheckCircle,
   IconChevronRight,
   IconClock,
@@ -176,14 +177,26 @@ export function PackageSubtestsView({ company, testPackage, subtests }: PackageS
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2 sm:pl-4">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:pl-4">
+                      {localRecord ? (
+                        <Link
+                          href={`/result/${localRecord.lastAttemptId}`}
+                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-brand/40 bg-brand-soft px-4 py-2 text-sm font-semibold text-brand-text transition hover:bg-brand/15 sm:flex-initial"
+                        >
+                          <IconBookOpen className="h-4 w-4 shrink-0" />
+                          <span>
+                            {subtest.kind === "QUIZ" ? "Lihat Pembahasan" : "Lihat Hasil"}
+                          </span>
+                        </Link>
+                      ) : null}
+
                       {subtest.questionCount > 0 ? (
                         <Link
                           href={`/test/${subtest.id}`}
                           className={
                             isNextRecommended
-                              ? "inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-hover sm:w-auto"
-                              : "inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition hover:bg-subtle sm:w-auto"
+                              ? "inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-hover sm:flex-initial"
+                              : "inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition hover:bg-subtle sm:flex-initial"
                           }
                         >
                           {isDone ? (
@@ -198,9 +211,9 @@ export function PackageSubtestsView({ company, testPackage, subtests }: PackageS
                             </>
                           )}
                         </Link>
-                      ) : (
+                      ) : !localRecord ? (
                         <span className="text-xs font-medium text-ink-muted">Belum ada soal</span>
-                      )}
+                      ) : null}
                     </div>
                   </li>
                 );

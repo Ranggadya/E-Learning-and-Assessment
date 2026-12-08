@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   IconArrowRight,
   IconAward,
+  IconBookOpen,
   IconCheckCircle,
-  IconChevronRight,
   IconHistory,
   IconTrash,
 } from "@/components/ui/Icons";
@@ -280,13 +280,16 @@ export function HistoryProgressView({ catalog }: HistoryProgressViewProps) {
                       </p>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2.5">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2.5">
                       <span
                         className={`inline-flex items-center rounded-md border px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums ${BADGE_TONE_CLASSES[badge.tone]}`}
                       >
                         {badge.label}
                       </span>
-                      <IconChevronRight className="h-4 w-4 text-ink-muted transition group-hover:translate-x-0.5 group-hover:text-brand-text" />
+                      <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-brand/35 bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-text transition group-hover:bg-brand/15">
+                        <IconBookOpen className="h-3.5 w-3.5 shrink-0" />
+                        <span>{kind === "QUIZ" ? "Lihat Pembahasan" : "Lihat Hasil"}</span>
+                      </span>
                     </div>
                   </Link>
                 </li>

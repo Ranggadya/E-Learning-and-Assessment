@@ -673,3 +673,44 @@ export function getUpcomingSubtests(
 
   return [...fromInProgress, ...fromOther].slice(0, cap);
 }
+
+export function resolveNextPackageSubtestAction(
+  packageSubtests: ReadonlyArray<{ id: number; name: string }>,
+  currentSubtestId: number,
+  bySubtestId: LocalProgressStore["bySubtestId"],
+): { href: string; label: string; isReview: boolean } | null {
+  if (packageSubtests.length <= 1) {
+    return null;
+  }
+
+  const currentIndex = packageSubtests.findIndex((s) => s.id === currentSubtestId);
+  const orderedOthers =
+    currentIndex >= 0
+      ? [
+          ...packageSubtests.slice(currentIndex + 1),
+          ...packageSubtests.slice(0, currentIndex),
+        ]
+      : packageSubtests.filter((s) => s.id !== currentSubtestId);
+
+  const unfinished = orderedOthers.find((s) => !bySubtestId[String(s.id)]);
+  if (unfinished) {
+    return {
+      href: `/test/${unfinished.id}`,
+      label: `Lanjut: ${unfinished.name}`,
+      isReview: false,
+    };
+  }
+
+  for (const subtest of orderedOthers) {
+    const record = bySubtestId[String(subtest.id)];
+    if (record?.lastAttemptId) {
+      return {
+        href: `/result/${record.lastAttemptId}`,
+        label: `Pembahasan: ${subtest.name}`,
+        isReview: true,
+      };
+    }
+  }
+
+  return null;
+}

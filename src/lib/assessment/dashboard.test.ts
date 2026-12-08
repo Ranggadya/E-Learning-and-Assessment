@@ -14,6 +14,7 @@ import {
   getCompanyMonogram,
   getPackageKindChips,
   getUpcomingSubtests,
+  resolveNextPackageSubtestAction,
   selectCompanyPackages,
   WIB_UTC_OFFSET_MINUTES,
 } from "./dashboard";
@@ -574,4 +575,45 @@ test("sanitizeLocalProfile memangkas spasi, membatasi 40/50 karakter, dan fallba
   });
   assert.equal(longInput.displayName.length, 40);
   assert.equal(longInput.roleTitle.length, 50);
+});
+
+test("resolveNextPackageSubtestAction mengarahkan ke /test saat belum selesai dan ke /result pembahasan saat subtes lain sudah selesai", () => {
+  const subtests = [
+    { id: 101, name: "Verbal" },
+    { id: 102, name: "Numerik" },
+    { id: 103, name: "Logika" },
+  ];
+
+  // Subtes 102 belum selesai -> arahkan ke pengerjaan /test/102
+  const toUnfinished = resolveNextPackageSubtestAction(subtests, 101, {
+    "101": { bestScore: 10, lastScore: 10, totalQuestions: 15, lastAttemptId: 51, attemptsCount: 1, lastCompletedAt: "2026-12-08T01:00:00Z" },
+  });
+  assert.deepEqual(toUnfinished, {
+    href: "/test/102",
+    label: "Lanjut: Numerik",
+    isReview: false,
+  });
+
+  // Semua subtes dalam paket sudah selesai -> buka pembahasan /result/<lastAttemptId> tanpa mengulang tes
+  const allDoneMap = {
+    "101": { bestScore: 12, lastScore: 10, totalQuestions: 15, lastAttemptId: 51, attemptsCount: 2, lastCompletedAt: "2026-12-08T01:00:00Z" },
+    "102": { bestScore: 14, lastScore: 14, totalQuestions: 15, lastAttemptId: 52, attemptsCount: 1, lastCompletedAt: "2026-12-08T01:10:00Z" },
+    "103": { bestScore: 13, lastScore: 13, totalQuestions: 15, lastAttemptId: 53, attemptsCount: 1, lastCompletedAt: "2026-12-08T01:20:00Z" },
+  };
+
+  assert.deepEqual(resolveNextPackageSubtestAction(subtests, 101, allDoneMap), {
+    href: "/result/52",
+    label: "Pembahasan: Numerik",
+    isReview: true,
+  });
+
+  // Dari subtes terakhir (103), berputar ke pembahasan subtes pertama (101)
+  assert.deepEqual(resolveNextPackageSubtestAction(subtests, 103, allDoneMap), {
+    href: "/result/51",
+    label: "Pembahasan: Verbal",
+    isReview: true,
+  });
+
+  // Paket 1 subtes -> null
+  assert.equal(resolveNextPackageSubtestAction([{ id: 101, name: "Verbal" }], 101, allDoneMap), null);
 });

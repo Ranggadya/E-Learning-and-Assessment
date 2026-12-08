@@ -6,6 +6,7 @@ import { QuestionImage } from "@/components/test/QuestionImage";
 import {
   IconArrowLeft,
   IconArrowRight,
+  IconBookOpen,
   IconCheckCircle,
   IconChevronLeft,
   IconChevronRight,
@@ -17,6 +18,7 @@ import {
   IconXCircle,
   IconZap,
 } from "@/components/ui/Icons";
+import { resolveNextPackageSubtestAction } from "@/lib/assessment/dashboard";
 import { useLocalProgress } from "@/lib/client/local-progress";
 import { formatDateTimeId } from "@/lib/format";
 import type { AttemptResult, ReviewItem } from "@/types/assessment";
@@ -46,31 +48,15 @@ export function ResultReviewClient({
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const progress = useLocalProgress();
 
-  // Cari subtes berikutnya dalam paket yang sama: utamakan subtes setelah subtes ini yang belum selesai.
-  const nextSubtest = useMemo<PackageSubtestSummary | null>(() => {
-    if (packageSubtests.length <= 1) {
-      return null;
-    }
-    const currentIndex = packageSubtests.findIndex((s) => s.id === result.subtestId);
-    const afterCurrent =
-      currentIndex >= 0 ? packageSubtests.slice(currentIndex + 1) : packageSubtests;
-
-    const unfinishedAfter = afterCurrent.find(
-      (s) => s.id !== result.subtestId && !progress.bySubtestId[String(s.id)],
-    );
-    if (unfinishedAfter) {
-      return unfinishedAfter;
-    }
-
-    const anyUnfinished = packageSubtests.find(
-      (s) => s.id !== result.subtestId && !progress.bySubtestId[String(s.id)],
-    );
-    if (anyUnfinished) {
-      return anyUnfinished;
-    }
-
-    return afterCurrent[0] ?? null;
-  }, [packageSubtests, progress.bySubtestId, result.subtestId]);
+  const nextSubtestAction = useMemo(
+    () =>
+      resolveNextPackageSubtestAction(
+        packageSubtests,
+        result.subtestId,
+        progress.bySubtestId,
+      ),
+    [packageSubtests, progress.bySubtestId, result.subtestId],
+  );
 
   const finishedAtLabel = useMemo(
     () => (result.finishedAt ? formatDateTimeId(result.finishedAt) : null),
@@ -216,7 +202,7 @@ export function ResultReviewClient({
         <Link
           href={`/test/${result.subtestId}`}
           className={
-            nextSubtest
+            nextSubtestAction
               ? "inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-subtle"
               : "inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-hover"
           }
@@ -225,12 +211,13 @@ export function ResultReviewClient({
           <span>Ulangi Subtes</span>
         </Link>
 
-        {nextSubtest ? (
+        {nextSubtestAction ? (
           <Link
-            href={`/test/${nextSubtest.id}`}
+            href={nextSubtestAction.href}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-hover"
           >
-            <span className="max-w-[220px] truncate">Lanjut: {nextSubtest.name}</span>
+            {nextSubtestAction.isReview ? <IconBookOpen className="h-3.5 w-3.5 shrink-0" /> : null}
+            <span className="max-w-[220px] truncate">{nextSubtestAction.label}</span>
             <IconArrowRight className="h-3.5 w-3.5 shrink-0" />
           </Link>
         ) : null}
